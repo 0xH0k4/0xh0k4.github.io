@@ -1,0 +1,49 @@
+---
+title: 'hello, ring0'
+description: 'What this blog is for: how attacks and defenses really work, from red team to blue team and maldev to exploit dev, taken apart in a lab.'
+date: 2026-12-05
+category: notes
+tags: [meta]
+draft: false
+---
+
+Ring 0 is where the kernel runs. Every program above it, from a browser to an implant to the EDR watching both, ends up asking the kernel for something. Most of security happens on the way down there: getting the machine to do something it shouldn't, and noticing when someone else does.
+
+This blog is about that path, from both sides. Each post takes one thing apart in a lab and shows every step, so you can run it yourself and see the same result.
+
+## What gets taken apart
+
+Red and blue are two views of the same machine, so both live here, together with the craft underneath them.
+
+| Area | What it means here |
+|---|---|
+| [Red teaming](/categories/red-team/) | Adversary emulation and tradecraft, tested in the lab before it is written down |
+| [Blue teaming](/categories/blue-team/) | Hardening, mitigations, and what a defense actually sees while an attack runs |
+| [Maldev](/categories/maldev/) | How offensive tooling works inside, written for the people who build it and the people who catch it |
+| [Exploit development](/categories/exploit-dev/) | Bug classes, primitives and mitigations: the road from a crash to control |
+| [Reverse engineering](/categories/reverse-engineering/) | File formats, compilers, protections, crackmes and weird bytes |
+| [Malware analysis](/categories/malware-analysis/) | Unpacking and deobfuscation, on samples built for the lab |
+| [Kernel and internals](/categories/kernel/) | Ring 0 itself: drivers, OS internals, hypervisors and firmware |
+| [Web](/categories/web/), [cloud](/categories/cloud/), [AI security](/categories/ai-security/) | Parsers and auth flows, identity and control planes, agents and prompt injection |
+| [Pentest](/categories/pentest/) and [audit](/categories/audit/) | Methodology, code review, and findings written up the way a report should read |
+
+Around the long writeups there are [CTF writeups](/ctf/) grouped by event, [cheatsheets](/cheatsheets/) for the tools used most, and [learning paths](/paths/) that put posts in order, from the first hex dump to ring 0.
+
+## How a post gets made
+
+Every writeup follows the same rules:
+
+- Everything runs in a lab VM. The commands in a post are the ones that ran, and the output is pasted from that run, not retyped.
+- Values worked out by hand, like an offset or a decoded register, are checked a second way before they go in.
+- Code is small and written for the post, one idea per block. Nothing weaponized: attacks are shown on programs built for the lab, next to how to notice them and how to fix them.
+- Sources are linked. When something has not been tested yet, the post says so.
+
+## Who it is for
+
+Anyone who wants the why under the how. If you build tools, you will see what they touch on the way down. If you defend, you will see the attack from the other chair.
+
+Posts are marked intro, intermediate or advanced, and the learning paths give a reading order, so starting out is fine too. Jargon links to the [glossary](/glossary/).
+
+## Following along
+
+New posts go to the [RSS feed](/rss.xml) and to [@0xH0k4](https://x.com/0xH0k4) on X. Search covers the whole site: <kbd>Ctrl</kbd> + <kbd>K</kbd>.
