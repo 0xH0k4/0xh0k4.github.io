@@ -1,0 +1,44 @@
+---
+// Standalone pages from src/content/pages/ (for example /uses/ and /now/).
+import { render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import * as mdx from '../components/mdx';
+import { getPages, formatDate } from '../lib/posts';
+
+export async function getStaticPaths() {
+  return (await getPages()).map((p) => ({ params: { page: p.id }, props: { page: p } }));
+}
+const { page } = Astro.props;
+const { Content } = await render(page);
+const d = page.data;
+---
+
+<Base title={d.title} description={d.description} noindex={d.draft}>
+  <header class="wrap page-head">
+    <p class="eyebrow">/{page.id}</p>
+    <h1>{d.title}</h1>
+    <p>{d.description}</p>
+    <p class="upd mono">
+      updated <time datetime={d.updated.toISOString()}>{formatDate(d.updated, 'long')}</time>
+      {d.draft && <span class="chip chip-draft">Draft, not published</span>}
+    </p>
+  </header>
+  <section class="wrap">
+    <div class="prose page-body">
+      <Content components={{ ...mdx }} />
+    </div>
+  </section>
+</Base>
+
+<style>
+  .upd {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    font-size: 0.78rem !important;
+    color: var(--faint) !important;
+  }
+  .page-body {
+    max-width: var(--measure);
+  }
+</style>

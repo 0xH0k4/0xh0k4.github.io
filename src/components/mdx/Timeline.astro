@@ -1,0 +1,117 @@
+---
+// Disclosure / incident / campaign timeline.
+// <Timeline items={[{ date: '2026-01-10', title: 'Reported', text: '...', tone: 'accent' }]} />
+interface Item {
+  date: string;
+  title: string;
+  text?: string;
+  tone?: 'accent' | 'red' | 'amber' | 'green' | 'blue' | 'muted';
+}
+interface Props {
+  items: Item[];
+  title?: string;
+}
+const { items, title } = Astro.props;
+const HUES: Record<string, number> = { red: 25, amber: 75, green: 150, blue: 250 };
+---
+
+<section class="timeline" aria-label={title ?? 'Timeline'}>
+  {title && <p class="eyebrow tl-title">{title}</p>}
+  <ol>
+    {
+      items.map((it) => (
+        <li class:list={[`t-${it.tone ?? 'accent'}`]} style={it.tone && HUES[it.tone] ? `--th:${HUES[it.tone]}` : undefined}>
+          <time class="mono">{it.date}</time>
+          <div class="tl-card">
+            <strong>{it.title}</strong>
+            {it.text && <p>{it.text}</p>}
+          </div>
+        </li>
+      ))
+    }
+  </ol>
+</section>
+
+<style>
+  .tl-title {
+    margin-bottom: 1rem;
+  }
+  ol {
+    list-style: none;
+    margin: 0;
+    padding: 0 !important;
+    position: relative;
+  }
+  ol::before {
+    content: '';
+    position: absolute;
+    left: 7.6rem;
+    top: 0.4rem;
+    bottom: 0.4rem;
+    width: 1px;
+    background: linear-gradient(var(--border-2), var(--border) 80%, transparent);
+  }
+  li {
+    --dot: var(--accent);
+    display: grid;
+    grid-template-columns: 7.6rem 1fr;
+    gap: 1.5rem;
+    margin: 0 !important;
+    padding-bottom: 1.1rem;
+    position: relative;
+  }
+  li::marker {
+    content: none !important;
+  }
+  li[style] {
+    --dot: oklch(var(--cat-l) var(--cat-c) var(--th));
+  }
+  .t-muted {
+    --dot: var(--faint);
+  }
+  li::before {
+    content: '';
+    position: absolute;
+    left: calc(7.6rem - 5px);
+    top: 0.45rem;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 2px solid var(--dot);
+    box-shadow: 0 0 0 4px var(--bg);
+  }
+  time {
+    font-size: 0.78rem;
+    color: var(--muted);
+    padding-top: 0.15rem;
+    text-align: right;
+    padding-right: 0.6rem;
+  }
+  .tl-card strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .tl-card p {
+    margin: 0.25rem 0 0 !important;
+    color: var(--muted);
+    font-size: 0.92rem;
+    line-height: 1.6;
+  }
+  @media (max-width: 560px) {
+    ol::before {
+      left: 5px;
+    }
+    li {
+      grid-template-columns: 1fr;
+      gap: 0.15rem;
+      padding-left: 1.6rem;
+    }
+    li::before {
+      left: 0;
+    }
+    time {
+      text-align: left;
+    }
+  }
+</style>

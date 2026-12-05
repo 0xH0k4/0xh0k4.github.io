@@ -1,0 +1,154 @@
+---
+// Generated poster for posts without a cover: a hex dump, protection rings and the topic code,
+// seeded by the post id so each post gets its own art that never changes between builds.
+import { getCategory, catStyle } from '../data/categories';
+import { rng, hexByte, hashString } from '../lib/seed';
+
+interface Props {
+  seed: string;
+  category: string;
+  variant?: 'card' | 'banner';
+  class?: string;
+}
+const { seed, category, variant = 'card', class: cls } = Astro.props;
+const cat = getCategory(category);
+const r = rng(`${seed}:${variant}`);
+
+const banner = variant === 'banner';
+const W = banner ? 1200 : 640;
+const H = banner ? 300 : 360;
+const rows = banner ? 11 : 15;
+const cols = banner ? 36 : 20;
+const lineH = H / rows;
+const fs = Math.min(lineH * 0.6, (W * 0.94) / (cols * 3 * 0.6));
+
+const lines = Array.from({ length: rows }, (_, i) => {
+  const bytes = Array.from({ length: cols }, () => hexByte(r));
+  const hi = r() < 0.42 ? Math.floor(r() * (cols - 6)) : -1;
+  const len = 2 + Math.floor(r() * 5);
+  return {
+    y: (i + 0.78) * lineH,
+    a: hi < 0 ? bytes.join(' ') : bytes.slice(0, hi).join(' ') + ' ',
+    b: hi < 0 ? '' : bytes.slice(hi, hi + len).join(' '),
+    c: hi < 0 ? '' : ' ' + bytes.slice(hi + len).join(' '),
+  };
+});
+
+const cx = W * (banner ? 0.78 + r() * 0.14 : 0.66 + r() * 0.24);
+const cy = H * (0.3 + r() * 0.4);
+const unit = banner ? H * 0.62 : H * 0.36;
+const rings = [1, 1.65, 2.3, 2.95].map((k, i) => ({ r: unit * k * 0.5, i }));
+const id = `pa${hashString(seed + variant).toString(36)}`;
+const offset = (hashString(seed) & 0xffff).toString(16).padStart(4, '0');
+---
+
+<svg
+  class:list={['poster-art', 'cat', `pa-${variant}`, cls]}
+  style={catStyle(cat)}
+  viewBox={`0 0 ${W} ${H}`}
+  preserveAspectRatio="xMidYMid slice"
+  role="img"
+  aria-label={`${cat.name} poster`}
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <radialGradient id={`${id}g`} cx={cx / W} cy={cy / H} r={banner ? 0.5 : 0.75}>
+      <stop offset="0" class="g0"></stop>
+      <stop offset="1" class="g1"></stop>
+    </radialGradient>
+    <linearGradient id={`${id}f`} x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.95"></stop>
+      <stop offset="0.55" stop-color="#fff" stop-opacity="0.35"></stop>
+      <stop offset="1" stop-color="#fff" stop-opacity="0.8"></stop>
+    </linearGradient>
+    <mask id={`${id}m`}>
+      <rect width={W} height={H} fill={`url(#${id}f)`}></rect>
+    </mask>
+  </defs>
+
+  <rect width={W} height={H} class="bg"></rect>
+  <rect width={W} height={H} fill={`url(#${id}g)`}></rect>
+
+  <g class="hex" mask={`url(#${id}m)`} font-size={fs.toFixed(1)}>
+    {
+      lines.map((l) => (
+        <text x={W * 0.03} y={l.y.toFixed(1)} xml:space="preserve">{l.a}{l.b && <tspan class="hi">{l.b}</tspan>}{l.c}</text>
+      ))
+    }
+  </g>
+
+  <g class="rings">
+    {rings.map((g) => <circle cx={cx} cy={cy} r={g.r} class={`ring ring-${g.i}`} />)}
+    <circle cx={cx} cy={cy} r={unit * 0.11} class="core"></circle>
+  </g>
+
+  <text x={W * 0.045} y={H * (banner ? 0.6 : 0.73)} class="label" font-size={H * (banner ? 0.06 : 0.048)}>
+    {`/${cat.slug}  ${offset}`}
+  </text>
+  <text x={W * 0.04} y={H * 0.92} class="code" font-size={H * (banner ? 0.3 : 0.24)}>{cat.short}</text>
+</svg>
+
+<style>
+  .poster-art {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--surface);
+  }
+  .bg {
+    fill: var(--surface);
+  }
+  .g0 {
+    stop-color: var(--cat);
+    stop-opacity: 0.32;
+  }
+  .g1 {
+    stop-color: var(--cat);
+    stop-opacity: 0;
+  }
+  .hex text {
+    font-family: var(--font-mono);
+    fill: var(--muted);
+    fill-opacity: 0.38;
+    white-space: pre;
+  }
+  .hex .hi {
+    fill: var(--cat);
+    fill-opacity: 1;
+    font-weight: 700;
+  }
+  .ring {
+    fill: none;
+    stroke: var(--cat);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .ring-0 {
+    stroke-opacity: 0.95;
+    stroke-width: 2;
+  }
+  .ring-1 {
+    stroke-opacity: 0.55;
+  }
+  .ring-2 {
+    stroke-opacity: 0.32;
+    stroke-dasharray: 3 6;
+  }
+  .ring-3 {
+    stroke-opacity: 0.16;
+  }
+  .core {
+    fill: var(--accent);
+  }
+  .label {
+    font-family: var(--font-mono);
+    fill: var(--cat);
+    letter-spacing: 0.04em;
+  }
+  .code {
+    font-family: var(--font-display);
+    font-weight: 700;
+    fill: var(--text);
+    letter-spacing: -0.04em;
+  }
+</style>

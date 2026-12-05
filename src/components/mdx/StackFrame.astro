@@ -1,0 +1,224 @@
+---
+// <StackFrame title="vuln() frame" anchor="saved rbp" slots={[{ name: 'return address', value: '0x401196' }, ...]}
+//   overflow={{ from: 'buf[64]', to: 'return address', label: '72 bytes, then a new return address' }} />
+// Slots go from the highest address (top) to the lowest (bottom). Size defaults to 8 bytes.
+// Offsets are shown against `reg` (default rbp when `anchor` is set, rsp otherwise): the anchor slot sits at reg+0.
+import { toneStyle, TONE_CYCLE, type Tone } from '../../lib/tones';
+import { inlineMd } from '../../lib/inline-md';
+
+interface Slot {
+  name: string;
+  size?: number;
+  value?: string;
+  note?: string;
+  tone?: Tone;
+}
+interface Props {
+  slots: Slot[];
+  title?: string;
+  anchor?: string;
+  reg?: string;
+  overflow?: { from: string; to: string; label?: string };
+  caption?: string;
+}
+const { slots, title = 'Stack frame', anchor, reg = anchor ? 'rbp' : 'rsp', overflow, caption } = Astro.props;
+
+const sizes = slots.map((s) => s.size ?? 8);
+// start offset of each slot, counted from the bottom (lowest address)
+const starts = slots.map((_, i) => sizes.slice(i + 1).reduce((a, b) => a + b, 0));
+const idx = (name: string) => {
+  const i = slots.findIndex((s) => s.name === name);
+  if (i < 0) throw new Error(`StackFrame: no slot named "${name}"`);
+  return i;
+};
+const base = anchor ? starts[idx(anchor)] : 0;
+const fmt = (n: number) => (n === 0 ? reg : `${reg}${n > 0 ? '+' : '-'}0x${Math.abs(n).toString(16).toUpperCase()}`);
+const height = (size: number) => Math.round(46 + (Math.min(size, 256) / 256) * 96);
+
+const ov = overflow ? { from: idx(overflow.from), to: idx(overflow.to), label: overflow.label } : null;
+if (ov && ov.to > ov.from) throw new Error('StackFrame: overflow.to must be above (a higher address than) overflow.from');
+let cycle = 0;
+const tones = slots.map((s) => s.tone ?? (s.name.toLowerCase().includes('return') ? 'red' : TONE_CYCLE[cycle++ % TONE_CYCLE.length]));
+---
+
+<figure class:list={['stackframe', { 'has-ov': ov }]}>
+  <figcaption class="sf-head">
+    <span class="mono">{title}</span>
+    <span class="sf-total mono">{sizes.reduce((a, b) => a + b, 0)} bytes</span>
+  </figcaption>
+  <div class="sf-body">
+    <p class="sf-dir mono"><span aria-hidden="true">&uarr;</span> higher addresses</p>
+    <ol class="sf-grid" style={`--rows:${slots.length}`}>
+      {
+        slots.map((s, i) => (
+          <li class="sf-row" style={`${toneStyle(tones[i])};--h:${height(sizes[i])}px;grid-row:${i + 1}`}>
+            <span class="sf-off mono">{fmt(starts[i] - base)}</span>
+            <span class="sf-slot">
+              <span class="sf-name mono">{s.name}</span>
+              <span class="sf-size mono">{sizes[i]} B</span>
+              {s.value && <span class="sf-val mono">{s.value}</span>}
+              {s.note && <span class="sf-note" set:html={inlineMd(s.note)} />}
+            </span>
+          </li>
+        ))
+      }
+      {
+        ov && (
+          <li class="sf-ov" style={`grid-row:${ov.to + 1} / ${ov.from + 2}`} aria-label={`Overflow from ${overflow!.from} up to ${overflow!.to}`}>
+            <span class="sf-arrow" aria-hidden="true" />
+            {ov.label && <span class="sf-ov-label">{ov.label}</span>}
+          </li>
+        )
+      }
+    </ol>
+    <p class="sf-dir mono"><span aria-hidden="true">&darr;</span> lower addresses, the stack grows this way</p>
+  </div>
+  {caption && <figcaption class="sf-caption" set:html={inlineMd(caption)} />}
+</figure>
+
+<style>
+  .stackframe {
+    --sf-red: oklch(var(--cat-l) var(--cat-c) 25);
+    margin-inline: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .sf-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.7rem 1.1rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.8rem;
+    color: var(--text);
+  }
+  .sf-total {
+    color: var(--faint);
+    font-size: 0.72rem;
+  }
+  .sf-body {
+    padding: 0.9rem 1.1rem 1rem;
+  }
+  .sf-dir {
+    margin: 0 !important;
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    color: var(--faint);
+    padding-left: 9.5ch;
+  }
+  .sf-grid {
+    list-style: none;
+    margin: 0.5rem 0 !important;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .has-ov .sf-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(110px, 30%);
+    column-gap: 0.9rem;
+  }
+  .sf-row {
+    grid-column: 1;
+    display: grid;
+    grid-template-columns: 9.5ch minmax(0, 1fr);
+    align-items: stretch;
+    margin: 0 !important;
+  }
+  .sf-row::marker {
+    content: none;
+  }
+  .sf-off {
+    align-self: end;
+    font-size: 0.7rem;
+    color: var(--muted);
+    padding-bottom: 0.25rem;
+  }
+  .sf-slot {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: center;
+    gap: 0.15rem 1rem;
+    min-height: var(--h);
+    padding: 0.45rem 0.85rem 0.45rem 1rem;
+    border: 1px solid color-mix(in oklab, var(--tc) 45%, var(--border));
+    border-left: 3px solid var(--tc);
+    border-radius: 8px;
+    background: color-mix(in oklab, var(--tc) 9%, var(--bg));
+  }
+  .sf-name {
+    font-size: 0.84rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .sf-size {
+    font-size: 0.7rem;
+    color: var(--tc);
+    text-align: right;
+  }
+  .sf-val {
+    grid-column: 1 / -1;
+    font-size: 0.78rem;
+    color: var(--text-body);
+  }
+  .sf-note {
+    grid-column: 1 / -1;
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .sf-ov {
+    grid-column: 2;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0 !important;
+  }
+  .sf-ov::marker {
+    content: none;
+  }
+  .sf-arrow {
+    position: relative;
+    align-self: stretch;
+    flex: none;
+    width: 4px;
+    margin: 6px 0 2px 6px;
+    border-radius: 2px;
+    background: linear-gradient(to top, color-mix(in oklab, var(--sf-red) 30%, transparent), var(--sf-red));
+  }
+  .sf-arrow::before {
+    content: '';
+    position: absolute;
+    top: -7px;
+    left: 50%;
+    translate: -50% 0;
+    border: 7px solid transparent;
+    border-top: 0;
+    border-bottom: 10px solid var(--sf-red);
+  }
+  .sf-ov-label {
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--text-body);
+  }
+  .sf-caption {
+    padding: 0 1.1rem 0.9rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  @media (max-width: 560px) {
+    .sf-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .sf-off {
+      padding: 0 0 0.15rem;
+    }
+    .sf-dir {
+      padding-left: 0;
+    }
+  }
+</style>

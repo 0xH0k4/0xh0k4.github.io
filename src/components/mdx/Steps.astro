@@ -1,0 +1,60 @@
+---
+// Wrap a normal numbered Markdown list: <Steps> 1. ... 2. ... </Steps>
+---
+
+<div class="steps"><slot /></div>
+
+<style>
+  .steps > :global(ol) {
+    list-style: none;
+    counter-reset: step;
+    padding: 0 !important;
+    margin: 0;
+  }
+  .steps > :global(ol) > :global(li) {
+    counter-increment: step;
+    position: relative;
+    padding: 0 0 1.6rem 3.1rem;
+    margin: 0 !important;
+  }
+  .steps > :global(ol) > :global(li)::marker {
+    content: none !important;
+  }
+  .steps > :global(ol) > :global(li)::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 2rem;
+    height: 2rem;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--border));
+    background: var(--surface);
+    color: var(--accent);
+    font: 650 0.8rem/1 var(--font-mono);
+  }
+  .steps > :global(ol) > :global(li)::after {
+    content: '';
+    position: absolute;
+    left: calc(1rem - 0.5px);
+    top: 2.3rem;
+    bottom: 0.3rem;
+    width: 1px;
+    background: var(--border-2);
+  }
+  .steps > :global(ol) > :global(li:last-child) {
+    padding-bottom: 0;
+  }
+  .steps > :global(ol) > :global(li:last-child)::after {
+    content: none;
+  }
+  .steps > :global(ol) > :global(li) > :global(:first-child) {
+    margin-top: 0.15rem;
+    color: var(--text);
+  }
+  .steps > :global(ol) > :global(li) > :global(* + *) {
+    margin-top: 0.75rem;
+  }
+</style>

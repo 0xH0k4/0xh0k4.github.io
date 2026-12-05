@@ -1,0 +1,188 @@
+---
+import SubNav from '../../components/SubNav.astro';
+import Base from '../../layouts/Base.astro';
+import { GLOSSARY } from '../../data/glossary';
+import { getPosts, postUrl, slugify } from '../../lib/posts';
+
+const posts = await getPosts();
+const entries = [...GLOSSARY]
+  .map((g) => ({ ...g, slug: slugify(g.slug ?? g.term) }))
+  .sort((a, b) => a.term.localeCompare(b.term, 'en', { sensitivity: 'base' }));
+const bySlug = new Map(entries.map((e) => [e.slug, e]));
+
+// Which posts use each term through <Term>
+const used = new Map<string, { title: string; url: string }[]>();
+for (const p of posts) {
+  for (const m of (p.body ?? '').matchAll(/<Term(?:\s+id=["']([^"']+)["'])?\s*>([^<]+)<\/Term>/g)) {
+    const key = slugify(m[1] ?? m[2]);
+    const e = entries.find((g) => g.slug === key || (g.aka ?? []).some((a) => slugify(a) === key));
+    if (!e) continue;
+    const list = used.get(e.slug) ?? [];
+    if (!list.some((x) => x.url === postUrl(p))) list.push({ title: p.data.title, url: postUrl(p) });
+    used.set(e.slug, list);
+  }
+}
+const letters = [...new Set(entries.map((e) => e.term[0].toUpperCase()))];
+---
+
+<Base title="Glossary" description="Short definitions of the terms used across the writeups.">
+  <SubNav />
+  <header class="wrap page-head">
+    <p class="eyebrow">/glossary</p>
+    <h1>Glossary</h1>
+    <p>{entries.length} terms. In posts, hover a dotted word to see its definition.</p>
+  </header>
+  <section class="wrap gl">
+    <nav class="letters mono" aria-label="Jump to letter">
+      {letters.map((l) => <a href={`#letter-${l}`}>{l}</a>)}
+    </nav>
+    {
+      letters.map((l) => (
+        <div class="group" id={`letter-${l}`}>
+          <h2 class="mono">{l}</h2>
+          <dl>
+            {entries
+              .filter((e) => e.term[0].toUpperCase() === l)
+              .map((e) => (
+                <div class="entry" id={e.slug}>
+                  <dt>
+                    <a href={`#${e.slug}`} class="mono">
+                      {e.term}
+                    </a>
+                    {e.expansion && <span class="exp">{e.expansion}</span>}
+                  </dt>
+                  <dd>
+                    <p>{e.short}</p>
+                    {(e.aka?.length || e.see?.length || used.get(e.slug)?.length) && (
+                      <div class="meta mono">
+                        {e.aka?.length ? <span>also: {e.aka.join(', ')}</span> : null}
+                        {e.see?.length ? (
+                          <span>
+                            see:{' '}
+                            {e.see
+                              .filter((s) => bySlug.has(s))
+                              .map((s, i) => (
+                                <>
+                                  {i > 0 && ', '}
+                                  <a href={`#${s}`}>{bySlug.get(s)!.term}</a>
+                                </>
+                              ))}
+                          </span>
+                        ) : null}
+                        {used.get(e.slug)?.length ? (
+                          <span>
+                            used in:{' '}
+                            {used.get(e.slug)!.map((u, i) => (
+                              <>
+                                {i > 0 && ', '}
+                                <a href={u.url}>{u.title}</a>
+                              </>
+                            ))}
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
+                  </dd>
+                </div>
+              ))}
+          </dl>
+        </div>
+      ))
+    }
+  </section>
+</Base>
+
+<style>
+  .gl > * {
+    max-width: 920px;
+  }
+  .letters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-bottom: 2rem;
+  }
+  .letters a {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .letters a:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .group + .group {
+    margin-top: 2rem;
+  }
+  h2 {
+    font-size: 1.1rem;
+    color: var(--accent);
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    scroll-margin-top: calc(var(--header-h) + 20px);
+  }
+  dl {
+    margin: 0;
+  }
+  .entry {
+    display: grid;
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+    gap: 0.4rem 2rem;
+    padding: 1rem 0.25rem;
+    border-bottom: 1px dashed var(--border);
+    scroll-margin-top: calc(var(--header-h) + 20px);
+  }
+  .entry:target {
+    background: color-mix(in oklab, var(--accent) 7%, transparent);
+    border-radius: 8px;
+  }
+  dt a {
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--text);
+  }
+  dt a:hover {
+    color: var(--accent);
+  }
+  .exp {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+  }
+  dd p {
+    margin: 0;
+    color: var(--text-body);
+    line-height: 1.6;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.2rem;
+    margin-top: 0.5rem;
+    font-size: 0.72rem;
+    color: var(--faint);
+  }
+  .meta a {
+    color: var(--muted);
+    text-decoration: underline;
+    text-decoration-color: var(--border-2);
+    text-underline-offset: 3px;
+  }
+  .meta a:hover {
+    color: var(--accent);
+  }
+  @media (max-width: 640px) {
+    .entry {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

@@ -1,0 +1,151 @@
+---
+// Home hero art: x86 protection rings, ring0 lit up.
+const C = 260;
+const rings = [
+  { r: 236, cls: 'r3' },
+  { r: 178, cls: 'r2' },
+  { r: 120, cls: 'r1' },
+];
+---
+
+<div class="hero-rings" aria-hidden="true">
+  <svg viewBox="0 0 520 520">
+    <defs>
+      <radialGradient id="hr-glow" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" class="glow0"></stop>
+        <stop offset="1" class="glow1"></stop>
+      </radialGradient>
+      <path id="hr-p3" d={`M ${C - 224} ${C} a 224 224 0 1 1 448 0`}></path>
+      <path id="hr-p2" d={`M ${C - 166} ${C} a 166 166 0 1 1 332 0`}></path>
+      <path id="hr-p1" d={`M ${C - 108} ${C} a 108 108 0 1 1 216 0`}></path>
+    </defs>
+    <circle cx={C} cy={C} r="250" fill="url(#hr-glow)"></circle>
+
+    {rings.map((g) => <circle cx={C} cy={C} r={g.r} class={`ring ${g.cls}`} />)}
+
+    <g class="spin s1"><circle cx={C} cy={C} r="207" class="dash"></circle></g>
+    <g class="spin s2"><circle cx={C} cy={C} r="149" class="dash"></circle></g>
+
+    <text class="lbl"><textPath href="#hr-p3" startOffset="50%" text-anchor="middle">RING 3 / USER</textPath></text>
+    <text class="lbl"><textPath href="#hr-p2" startOffset="50%" text-anchor="middle">RING 2</textPath></text>
+    <text class="lbl"><textPath href="#hr-p1" startOffset="50%" text-anchor="middle">RING 1</textPath></text>
+
+    <g class="orbit o1"><circle cx={C} cy={C - 236} r="4" class="dot"></circle></g>
+    <g class="orbit o2"><circle cx={C + 178} cy={C} r="3.5" class="dot"></circle></g>
+    <g class="orbit o3"><circle cx={C} cy={C + 120} r="3" class="dot"></circle></g>
+
+    <circle cx={C} cy={C} r="62" class="r0"></circle>
+    <circle cx={C} cy={C} r="62" class="r0-pulse"></circle>
+    <text x={C} y={C - 6} class="r0-title" text-anchor="middle">RING 0</text>
+    <text x={C} y={C + 16} class="r0-sub" text-anchor="middle">kernel</text>
+  </svg>
+</div>
+
+<style>
+  .hero-rings {
+    width: 100%;
+    max-width: 500px;
+    aspect-ratio: 1;
+    margin-inline: auto;
+  }
+  svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .glow0 {
+    stop-color: var(--accent);
+    stop-opacity: 0.1;
+  }
+  .glow1 {
+    stop-color: var(--accent);
+    stop-opacity: 0;
+  }
+  .ring {
+    fill: none;
+    stroke: var(--border-2);
+    stroke-width: 1.2;
+  }
+  .r1 {
+    stroke: color-mix(in oklab, var(--accent) 35%, var(--border-2));
+  }
+  .dash {
+    fill: none;
+    stroke: var(--faint);
+    stroke-opacity: 0.55;
+    stroke-width: 1;
+    stroke-dasharray: 2 9;
+  }
+  .lbl {
+    font: 500 10.5px var(--font-mono);
+    letter-spacing: 0.22em;
+    fill: var(--muted);
+  }
+  .dot {
+    fill: var(--text);
+  }
+  .o3 .dot {
+    fill: var(--accent);
+  }
+  .r0 {
+    fill: color-mix(in oklab, var(--accent-fill) 12%, var(--surface));
+    stroke: var(--accent);
+    stroke-width: 1.6;
+  }
+  .r0-pulse {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1;
+    transform-origin: 260px 260px;
+    opacity: 0;
+  }
+  .r0-title {
+    font: 700 17px var(--font-mono);
+    letter-spacing: 0.12em;
+    fill: var(--accent);
+  }
+  .r0-sub {
+    font: 500 12px var(--font-mono);
+    letter-spacing: 0.18em;
+    fill: var(--muted);
+  }
+  .spin,
+  .orbit {
+    transform-origin: 260px 260px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .s1 {
+      animation: rot 80s linear infinite;
+    }
+    .s2 {
+      animation: rot 55s linear infinite reverse;
+    }
+    .o1 {
+      animation: rot 38s linear infinite;
+    }
+    .o2 {
+      animation: rot 26s linear infinite reverse;
+    }
+    .o3 {
+      animation: rot 16s linear infinite;
+    }
+    .r0-pulse {
+      animation: pulse 3.2s var(--ease) infinite;
+    }
+  }
+  @keyframes rot {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes pulse {
+    0% {
+      opacity: 0.7;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.9);
+    }
+  }
+</style>

@@ -1,0 +1,192 @@
+---
+// Pentest / audit finding card.
+// <Finding id="H0K4-01" title="..." severity="high" cvss="7.8" vector="CVSS:3.1/..." cwe="CWE-121" status="fixed" component="parser.c">...</Finding>
+import CopyButton from './CopyButton.astro';
+type Sev = 'critical' | 'high' | 'medium' | 'low' | 'info';
+interface Props {
+  title: string;
+  severity: Sev;
+  id?: string;
+  cvss?: string | number;
+  vector?: string;
+  cwe?: string;
+  status?: 'open' | 'fixed' | 'accepted' | 'mitigated' | 'retest' | 'wontfix';
+  component?: string;
+}
+const { title, severity, id, cvss, vector, cwe, status, component } = Astro.props;
+const HUE: Record<Sev, number> = { critical: 330, high: 25, medium: 65, low: 105, info: 240 };
+const cweNum = cwe?.match(/\d+/)?.[0];
+const vectorUrl = vector?.startsWith('CVSS:3.1/')
+  ? `https://www.first.org/cvss/calculator/3.1#${vector}`
+  : vector?.startsWith('CVSS:4.0/')
+    ? `https://www.first.org/cvss/calculator/4.0#${vector}`
+    : undefined;
+---
+
+<section class:list={['finding', `sev-${severity}`]} style={`--sh:${HUE[severity]}`} aria-label={`Finding: ${title}`}>
+  <header class="f-head">
+    <span class="f-sev">{severity}</span>
+    {id && <span class="f-id mono">{id}</span>}
+    {status && <span class={`f-status st-${status}`}>{status}</span>}
+  </header>
+  <h4 class="f-title">{title}</h4>
+  <dl class="f-meta">
+    {
+      cvss && (
+        <div>
+          <dt>CVSS</dt>
+          <dd>
+            <span class="f-score">{cvss}</span>
+          </dd>
+        </div>
+      )
+    }
+    {
+      cwe && (
+        <div>
+          <dt>Weakness</dt>
+          <dd>{cweNum ? <a href={`https://cwe.mitre.org/data/definitions/${cweNum}.html`} target="_blank" rel="noopener noreferrer">{cwe}</a> : cwe}</dd>
+        </div>
+      )
+    }
+    {
+      component && (
+        <div>
+          <dt>Component</dt>
+          <dd class="mono">{component}</dd>
+        </div>
+      )
+    }
+    {
+      vector && (
+        <div class="f-vector">
+          <dt>Vector</dt>
+          <dd class="mono">
+            {vectorUrl ? <a href={vectorUrl} target="_blank" rel="noopener noreferrer">{vector}</a> : vector}
+            <CopyButton value={vector} label="Copy vector" />
+          </dd>
+        </div>
+      )
+    }
+  </dl>
+  <div class="f-body"><slot /></div>
+</section>
+
+<style>
+  .finding {
+    --sc: oklch(var(--cat-l) calc(var(--cat-c) * 1.15) var(--sh));
+    position: relative;
+    border: 1px solid color-mix(in oklab, var(--sc) 30%, var(--border));
+    border-radius: var(--radius-l);
+    background:
+      linear-gradient(90deg, color-mix(in oklab, var(--sc) 9%, transparent), transparent 45%),
+      var(--surface);
+    padding: 1.15rem 1.3rem 1.25rem 1.5rem;
+    overflow: hidden;
+  }
+  .finding::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--sc);
+  }
+  .sev-info {
+    --sc: oklch(var(--cat-l) 0.05 var(--sh));
+  }
+  .f-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+  .f-sev {
+    font: 700 0.68rem/1 var(--font-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 0.35rem 0.55rem;
+    border-radius: 6px;
+    background: var(--sc);
+    color: #0b0c0e;
+  }
+  .f-id {
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+  .f-status {
+    margin-left: auto;
+    font: 600 0.66rem/1 var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.3rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-2);
+    color: var(--muted);
+  }
+  .st-fixed,
+  .st-mitigated {
+    color: oklch(var(--cat-l) var(--cat-c) 150);
+    border-color: color-mix(in oklab, oklch(var(--cat-l) var(--cat-c) 150) 40%, transparent);
+  }
+  .st-open {
+    color: oklch(var(--cat-l) var(--cat-c) 25);
+    border-color: color-mix(in oklab, oklch(var(--cat-l) var(--cat-c) 25) 40%, transparent);
+  }
+  .f-title {
+    margin: 0.85rem 0 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    font-size: 1.22rem !important;
+  }
+  .f-title::before {
+    content: none !important;
+  }
+  .f-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem 2rem;
+    margin: 1rem 0 0;
+    padding: 0.85rem 0 0;
+    border-top: 1px dashed var(--border-2);
+  }
+  .f-meta dt {
+    font: 600 0.66rem/1.4 var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .f-meta dd {
+    margin: 0.2rem 0 0;
+    color: var(--text);
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .f-score {
+    font: 700 1.25rem/1 var(--font-display);
+    color: var(--sc);
+  }
+  .f-vector {
+    flex-basis: 100%;
+  }
+  .f-vector dd {
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+  }
+  .f-body {
+    margin-top: 1rem;
+    font-size: 0.98rem;
+  }
+  .f-body > :global(* + *) {
+    margin-top: 0.8rem;
+  }
+  .f-body :global(p) {
+    margin: 0;
+  }
+  .f-body:empty {
+    display: none;
+  }
+</style>

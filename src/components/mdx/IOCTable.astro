@@ -1,0 +1,213 @@
+---
+// Indicators shown defanged; copy and export give the real values.
+import Icon from '../Icon.astro';
+import CopyButton from './CopyButton.astro';
+
+interface IOC {
+  type: string;
+  value: string;
+  note?: string;
+}
+interface Props {
+  iocs: IOC[];
+  title?: string;
+  filename?: string;
+  defang?: boolean;
+}
+const { iocs, title = 'Indicators', filename = 'iocs', defang = true } = Astro.props;
+
+const NETWORK = new Set(['url', 'domain', 'host', 'hostname', 'ip', 'ipv4', 'ipv6', 'email']);
+function defangValue(type: string, v: string) {
+  if (!defang || !NETWORK.has(type.toLowerCase())) return v;
+  return v
+    .replace(/^http/i, (m) => (m === 'HTTP' ? 'HXXP' : 'hxxp'))
+    .replace(/\./g, '[.]')
+    .replace(/@/g, '[@]');
+}
+const rows = iocs.map((i) => ({ ...i, shown: defangValue(i.type, i.value) }));
+const types = [...new Set(rows.map((r) => r.type))];
+const json = JSON.stringify(iocs.map(({ type, value, note }) => ({ type, value, ...(note ? { note } : {}) })), null, 2);
+const csv = ['type,value,note', ...iocs.map((i) => [i.type, i.value, i.note ?? ''].map((c) => `"${c.replace(/"/g, '""')}"`).join(','))].join('\n');
+const defangedList = rows.map((r) => r.shown).join('\n');
+---
+
+<section class="ioc" aria-label={title}>
+  <header class="ioc-head">
+    <div class="ioc-title">
+      <Icon name="target" size={17} />
+      <strong>{title}</strong>
+      <span class="ioc-count">{iocs.length}</span>
+    </div>
+    <div class="ioc-tools">
+      {
+        types.length > 1 && (
+          <select class="ioc-filter" aria-label="Filter by type" data-ioc-filter>
+            <option value="">All types</option>
+            {types.map((t) => (
+              <option value={t}>{t}</option>
+            ))}
+          </select>
+        )
+      }
+      <button type="button" class="btn btn-sm" data-copy={defangedList} title="Copy all, defanged">
+        <Icon name="copy" size={14} class="i-copy" /><Icon name="check" size={14} class="i-check" /> Copy
+      </button>
+      <button type="button" class="btn btn-sm" data-download={`${filename}.csv`} data-mime="text/csv" data-content={csv}>
+        <Icon name="download" size={14} class="i-download" /><Icon name="check" size={14} class="i-check" /> CSV
+      </button>
+      <button type="button" class="btn btn-sm" data-download={`${filename}.json`} data-mime="application/json" data-content={json}>
+        <Icon name="download" size={14} class="i-download" /><Icon name="check" size={14} class="i-check" /> JSON
+      </button>
+    </div>
+  </header>
+  <div class="ioc-scroll">
+    <table>
+      <thead>
+        <tr><th>Type</th><th>Indicator</th><th>Context</th><th><span class="sr-only">Copy</span></th></tr>
+      </thead>
+      <tbody>
+        {
+          rows.map((r) => (
+            <tr data-type={r.type}>
+              <td>
+                <span class="ioc-type">{r.type}</span>
+              </td>
+              <td class="ioc-val mono">{r.shown}</td>
+              <td class="ioc-note">{r.note ?? ''}</td>
+              <td class="ioc-copy">
+                <CopyButton value={r.value} label="Copy value" />
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  {defang && <p class="ioc-foot">Network indicators are defanged for display. Copy and export give the original values.</p>}
+</section>
+
+<style>
+  .ioc {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .ioc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .ioc-title {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--text);
+  }
+  .ioc-title :global(svg) {
+    color: var(--accent);
+  }
+  .ioc-count {
+    font: 600 0.7rem var(--font-mono);
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    background: var(--surface-3);
+    color: var(--muted);
+  }
+  .ioc-tools {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+  .ioc-tools .btn {
+    background: var(--surface);
+  }
+  .ioc-filter {
+    height: 34px;
+    padding: 0 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-2);
+    background: var(--surface);
+    color: var(--text);
+    font: 0.8rem var(--font-sans);
+  }
+  .ioc-scroll {
+    overflow-x: auto;
+    max-height: 520px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  th {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    text-align: left;
+    font: 600 0.68rem var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 0.55rem 1rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  tr:last-child td {
+    border-bottom: 0;
+  }
+  tbody tr:hover td {
+    background: var(--surface-2);
+  }
+  .ioc-type {
+    display: inline-block;
+    font: 600 0.68rem var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0.2rem 0.45rem;
+    border-radius: 6px;
+    border: 1px solid var(--border-2);
+    color: var(--text-body);
+    white-space: nowrap;
+  }
+  .ioc-val {
+    color: var(--text);
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+    min-width: 220px;
+  }
+  .ioc-note {
+    color: var(--muted);
+    font-size: 0.84rem;
+  }
+  .ioc-copy {
+    width: 1%;
+  }
+  .ioc-foot {
+    margin: 0;
+    padding: 0.6rem 1rem;
+    font-size: 0.76rem;
+    color: var(--faint);
+    border-top: 1px solid var(--border);
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLSelectElement>('[data-ioc-filter]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const box = sel.closest('.ioc');
+      box?.querySelectorAll<HTMLTableRowElement>('tbody tr').forEach((tr) => {
+        tr.hidden = !!sel.value && tr.dataset.type !== sel.value;
+      });
+    });
+  });
+</script>

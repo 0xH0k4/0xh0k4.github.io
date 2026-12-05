@@ -1,0 +1,136 @@
+---
+// Before/after slider: <Compare before={a} after={b} beforeLabel="Packed" afterLabel="Unpacked" alt="..." caption="..." />
+import type { ImageMetadata } from 'astro';
+import { getImage } from 'astro:assets';
+
+interface Props {
+  before: ImageMetadata;
+  after: ImageMetadata;
+  alt: string;
+  beforeLabel?: string;
+  afterLabel?: string;
+  caption?: string;
+}
+const { before, after, alt, beforeLabel = 'Before', afterLabel = 'After', caption } = Astro.props;
+const src = async (m: ImageMetadata) => (m.format === 'svg' ? m.src : (await getImage({ src: m, width: Math.min(1400, m.width) })).src);
+const [b, a] = await Promise.all([src(before), src(after)]);
+---
+
+<figure class="compare figure" data-no-zoom>
+  <div class="cmp" style="--pos: 50%" data-compare>
+    <img src={a} alt={`${alt} (${afterLabel})`} width={after.width} height={after.height} loading="lazy" />
+    <div class="cmp-before">
+      <img src={b} alt={`${alt} (${beforeLabel})`} width={before.width} height={before.height} loading="lazy" />
+    </div>
+    <span class="cmp-label l">{beforeLabel}</span>
+    <span class="cmp-label r">{afterLabel}</span>
+    <span class="cmp-handle" aria-hidden="true"><span></span></span>
+    <input type="range" min="0" max="100" value="50" aria-label={`Slide between ${beforeLabel} and ${afterLabel}`} />
+  </div>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+  .compare {
+    margin-inline: 0;
+  }
+  .cmp {
+    position: relative;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    background: var(--surface);
+    user-select: none;
+  }
+  .cmp img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 0 !important;
+    border-radius: 0 !important;
+    cursor: ew-resize !important;
+  }
+  .cmp-before {
+    position: absolute;
+    inset: 0;
+    clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+  }
+  .cmp-before img {
+    height: 100%;
+    object-fit: cover;
+  }
+  .cmp-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--pos);
+    width: 2px;
+    translate: -1px 0;
+    background: var(--accent);
+    pointer-events: none;
+  }
+  .cmp-handle span {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 34px;
+    height: 34px;
+    translate: -50% -50%;
+    border-radius: 50%;
+    background: var(--accent-fill);
+    box-shadow: 0 4px 18px rgb(0 0 0 / 0.45);
+  }
+  .cmp-handle span::before {
+    content: '\2039\203A';
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--accent-ink);
+    font: 700 1rem/1 var(--font-mono);
+    letter-spacing: 0.1em;
+  }
+  .cmp-label {
+    position: absolute;
+    top: 0.7rem;
+    padding: 0.25rem 0.55rem;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 0.6);
+    color: #fff;
+    font: 600 0.68rem var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+  .cmp-label.l {
+    left: 0.7rem;
+  }
+  .cmp-label.r {
+    right: 0.7rem;
+  }
+  input[type='range'] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+  }
+  input[type='range']:focus-visible + * {
+    outline: none;
+  }
+  .cmp:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-compare]').forEach((box) => {
+    const input = box.querySelector('input')!;
+    const set = () => box.style.setProperty('--pos', `${input.value}%`);
+    input.addEventListener('input', set);
+    set();
+  });
+</script>

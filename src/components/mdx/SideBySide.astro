@@ -1,0 +1,95 @@
+---
+// Two blocks next to each other: disassembly and pseudocode, vulnerable and patched code, before and after.
+//   <SideBySide left="Disassembly" right="Pseudocode"> ```asm ...``` ```c ...``` </SideBySide>
+// height="360px" caps both panes and scrolls them together.
+interface Props {
+  left?: string;
+  right?: string;
+  height?: string;
+  caption?: string;
+}
+const { left, right, height, caption } = Astro.props;
+---
+
+<figure class="sbs" data-sbs={height ? 'sync' : undefined} style={height ? `--sbs-h:${height}` : undefined}>
+  {
+    (left || right) && (
+      <div class="sbs-labels mono" aria-hidden="true">
+        <span>{left}</span>
+        <span>{right}</span>
+      </div>
+    )
+  }
+  <div class="sbs-panes">
+    <slot />
+  </div>
+  {caption && <figcaption class="sbs-caption">{caption}</figcaption>}
+</figure>
+
+<style>
+  .sbs {
+    margin-inline: 0;
+  }
+  @media (min-width: 1100px) {
+    .sbs {
+      margin-inline: calc(-1 * min(4vw, 3rem));
+    }
+  }
+  .sbs-labels,
+  .sbs-panes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .sbs-labels {
+    margin-bottom: 0.45rem;
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .sbs-panes > :global(*) {
+    min-width: 0;
+    margin: 0 !important;
+  }
+  .sbs :global(.expressive-code) {
+    --ec-codeFontSize: 0.76rem;
+  }
+  .sbs[data-sbs] :global(.expressive-code pre) {
+    max-height: var(--sbs-h);
+    overflow-y: auto;
+  }
+  .sbs-caption {
+    margin-top: 0.7rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+    text-align: center;
+  }
+  @media (max-width: 760px) {
+    .sbs-labels {
+      display: none;
+    }
+    .sbs-panes {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
+
+<script>
+  // Keep both panes at the same relative scroll position.
+  for (const box of document.querySelectorAll<HTMLElement>('[data-sbs="sync"]')) {
+    const panes = [...box.querySelectorAll<HTMLElement>('.expressive-code pre')].slice(0, 2);
+    if (panes.length < 2) continue;
+    let lock: HTMLElement | null = null;
+    panes.forEach((p, i) =>
+      p.addEventListener('scroll', () => {
+        if (lock && lock !== p) return;
+        lock = p;
+        const other = panes[1 - i];
+        const ratio = p.scrollTop / Math.max(1, p.scrollHeight - p.clientHeight);
+        other.scrollTop = ratio * (other.scrollHeight - other.clientHeight);
+        requestAnimationFrame(() => (lock = null));
+      }),
+    );
+  }
+</script>

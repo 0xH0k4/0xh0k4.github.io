@@ -1,0 +1,303 @@
+---
+// Memory layout of a C struct: offsets, sizes, padding and a byte map.
+//   <Struct code={`struct demo { uint8_t type; uint32_t len; };`} />
+//   <Struct name="hdr" fields={[{ name: 'magic', type: 'WORD', size: 2 }, ...]} />
+// Types are sized for x86-64. abi="win" makes `long` 4 bytes and `wchar_t` 2 bytes (Windows LLP64).
+// Unknown types: sizes={{ IMAGE_FILE_HEADER: 20 }} or sizes={{ MY_T: [24, 8] }} for [size, align].
+import { toneStyle, TONE_CYCLE, hex, type Tone } from '../../lib/tones';
+import { inlineMd } from '../../lib/inline-md';
+
+interface Field {
+  name: string;
+  type?: string;
+  size?: number;
+  count?: number;
+  note?: string;
+  tone?: Tone;
+}
+interface Props {
+  code?: string;
+  fields?: Field[];
+  name?: string;
+  abi?: 'lp64' | 'win';
+  packed?: boolean;
+  sizes?: Record<string, number | [number, number]>;
+  base?: number;
+  caption?: string;
+  map?: boolean;
+}
+const { code, fields: given, abi = 'lp64', packed = false, sizes = {}, base, caption, map = true } = Astro.props;
+
+const T: Record<string, number> = {};
+const add = (n: number, names: string[]) => names.forEach((x) => (T[x] = n));
+add(1, ['char', 'signed char', 'unsigned char', 'int8_t', 'uint8_t', '__int8', 'BYTE', 'UCHAR', 'CHAR', 'CCHAR', 'BOOLEAN', 'bool', '_Bool', 'u8', 's8', 'i8', 'UINT8', 'INT8']);
+add(2, ['short', 'short int', 'signed short', 'unsigned short', 'unsigned short int', 'int16_t', 'uint16_t', '__int16', 'WORD', 'USHORT', 'SHORT', 'WCHAR', 'u16', 's16', 'i16', 'UINT16', 'INT16', 'char16_t', '__le16', '__be16']);
+add(4, ['int', 'signed int', 'unsigned int', 'unsigned', 'signed', 'int32_t', 'uint32_t', '__int32', 'DWORD', 'LONG', 'ULONG', 'INT', 'UINT', 'BOOL', 'NTSTATUS', 'HRESULT', 'float', 'u32', 's32', 'i32', 'UINT32', 'INT32', 'DWORD32', 'LONG32', 'ULONG32', 'char32_t', '__le32', '__be32', 'pid_t', 'uid_t', 'gid_t']);
+add(8, ['long long', 'long long int', 'signed long long', 'unsigned long long', 'unsigned long long int', 'int64_t', 'uint64_t', '__int64', 'unsigned __int64', 'QWORD', 'ULONGLONG', 'LONGLONG', 'DWORD64', 'ULONG64', 'LONG64', 'UINT64', 'INT64', 'double', 'size_t', 'ssize_t', 'SIZE_T', 'SSIZE_T', 'uintptr_t', 'intptr_t', 'ptrdiff_t', 'ULONG_PTR', 'LONG_PTR', 'DWORD_PTR', 'UINT_PTR', 'INT_PTR', 'PVOID', 'LPVOID', 'HANDLE', 'HMODULE', 'HINSTANCE', 'PCHAR', 'PWCHAR', 'PSTR', 'PWSTR', 'LPSTR', 'LPWSTR', 'LPCSTR', 'LPCWSTR', 'u64', 's64', 'i64', 'off_t', 'time_t', 'LARGE_INTEGER', 'ULARGE_INTEGER', '__le64', '__be64']);
+const COMPOSITE: Record<string, [number, number]> = { GUID: [16, 4], UNICODE_STRING: [16, 8], LIST_ENTRY: [16, 8], 'long double': [16, 16] };
+const win = abi === 'win';
+
+function sizeOf(type: string, field: string): [number, number] {
+  const custom = sizes[type.trim()];
+  if (custom !== undefined) {
+    if (Array.isArray(custom)) return custom;
+    const align = [8, 4, 2, 1].find((a) => custom % a === 0) ?? 1;
+    return [custom, align];
+  }
+  if (type.includes('*')) return [8, 8];
+  const t = type.replace(/\b(const|volatile|struct|union|__unaligned)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/^enum\b/.test(t)) return [4, 4];
+  if (['long', 'long int', 'signed long', 'unsigned long', 'unsigned long int'].includes(t)) return win ? [4, 4] : [8, 8];
+  if (t === 'wchar_t') return win ? [2, 2] : [4, 4];
+  if (COMPOSITE[t]) return COMPOSITE[t];
+  if (T[t]) return [T[t], T[t]];
+  throw new Error(`Struct: unknown type "${type}" for field "${field}". Pass sizes={{ '${t}': N }}, or use the fields prop.`);
+}
+
+function parse(src: string) {
+  const open = src.indexOf('{');
+  const close = src.lastIndexOf('}');
+  if (open < 0 || close < open) throw new Error('Struct: code must contain a { ... } body');
+  const head = src.slice(0, open);
+  const tail = src.slice(close + 1);
+  const name = /^\s*([A-Za-z_]\w*)/.exec(tail)?.[1] ?? /\b(?:struct|union)\s+([A-Za-z_]\w*)/.exec(head)?.[1];
+  const out: Field[] = [];
+  const body = src.slice(open + 1, close).replace(/\/\*([\s\S]*?)\*\//g, (_, c) => `//${c.replace(/\n/g, ' ')}`);
+  for (const line of body.split('\n')) {
+    const [declPart, ...rest] = line.split('//');
+    const note = rest.join('//').trim() || undefined;
+    const decls = declPart.split(';').map((d) => d.trim()).filter(Boolean);
+    decls.forEach((decl, k) => {
+      if (decl.includes('{') || decl.includes('}')) throw new Error('Struct: nested struct/union bodies are not supported; use the fields prop');
+      if (decl.includes(':')) throw new Error(`Struct: bit-fields are not supported ("${decl}"); use <BitField>`);
+      if (decl.includes(',')) throw new Error(`Struct: declare one field per statement ("${decl}")`);
+      let count = 1;
+      const noArr = decl.replace(/\[([^\]]*)\]/g, (_, n: string) => {
+        const v = Number(n.trim());
+        if (!Number.isInteger(v) || v < 0) throw new Error(`Struct: array size "${n}" must be a number in "${decl}"`);
+        count *= v;
+        return '';
+      });
+      const m = /([A-Za-z_]\w*)\s*$/.exec(noArr);
+      if (!m) throw new Error(`Struct: cannot read "${decl}"`);
+      const type = noArr.slice(0, m.index).trim();
+      out.push({ name: m[1], type, count, note: k === decls.length - 1 ? note : undefined });
+    });
+  }
+  return { name, fields: out };
+}
+
+const parsed = code ? parse(code) : { name: undefined, fields: given ?? [] };
+const title = Astro.props.name ?? parsed.name ?? 'struct';
+if (!parsed.fields.length) throw new Error('Struct: give `code` or `fields`');
+
+type Row = { kind: 'field' | 'pad'; off: number; size: number; name: string; type: string; note?: string; tone?: Tone };
+const rows: Row[] = [];
+let off = 0;
+let maxAlign = 1;
+let cycle = 0;
+for (const f of parsed.fields) {
+  const count = f.count ?? 1;
+  const [el, al] = f.size !== undefined ? [f.size, [8, 4, 2, 1].find((a) => f.size! % a === 0 && a <= 8) ?? 1] : sizeOf(f.type ?? '', f.name);
+  const align = packed ? 1 : al;
+  maxAlign = Math.max(maxAlign, align);
+  const pad = (align - (off % align)) % align;
+  if (pad) rows.push({ kind: 'pad', off, size: pad, name: 'padding', type: '' });
+  off += pad;
+  const type = f.type ? (count > 1 ? `${f.type}[${f.count}]` : f.type) : `${el * count} bytes`;
+  rows.push({ kind: 'field', off, size: el * count, name: f.name, type, note: f.note, tone: f.tone ?? TONE_CYCLE[cycle++ % TONE_CYCLE.length] });
+  off += el * count;
+}
+const tailPad = packed ? 0 : (maxAlign - (off % maxAlign)) % maxAlign;
+if (tailPad) rows.push({ kind: 'pad', off, size: tailPad, name: 'tail padding', type: '' });
+const total = off + tailPad;
+const width = total + (base ?? 0) > 0xff ? 3 : 2;
+const padBytes = rows.filter((r) => r.kind === 'pad').reduce((a, r) => a + r.size, 0);
+---
+
+<figure class="struct">
+  <figcaption class="st-head">
+    <span class="mono"><span class="kw">struct</span> {title}</span>
+    <span class="st-meta mono">
+      sizeof {hex(total, 2)} ({total}) · align {packed ? 1 : maxAlign}{padBytes > 0 && ` · ${padBytes} B padding`}
+    </span>
+  </figcaption>
+  {
+    map && (
+      <div class="st-map" aria-hidden="true">
+        <div class="st-strip">
+          {rows.map((r) => (
+            <span class:list={['st-seg', r.kind]} style={`flex:${r.size} 1 0;${r.kind === 'field' ? toneStyle(r.tone) : ''}`} title={`${r.name} @ ${hex((base ?? 0) + r.off, width)}, ${r.size} B`} />
+          ))}
+        </div>
+        <div class="st-ruler mono">
+          <span>{hex(base ?? 0, width)}</span>
+          <span>{hex((base ?? 0) + total, width)}</span>
+        </div>
+      </div>
+    )
+  }
+  <div class="st-scroll">
+    <table class="st-table">
+      <thead>
+        <tr>
+          <th>{base !== undefined ? 'Address' : 'Offset'}</th>
+          <th>Size</th>
+          <th>Field</th>
+          <th>Type</th>
+          <th class="st-note-h">Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          rows.map((r) => (
+            <tr class={r.kind} style={r.kind === 'field' ? toneStyle(r.tone) : undefined}>
+              <td class="mono st-off">{hex((base ?? 0) + r.off, width)}</td>
+              <td class="mono st-size">{r.size}</td>
+              <td class="mono st-name">
+                <span class="dot" />
+                {r.name}
+              </td>
+              <td class="mono st-type">{r.type}</td>
+              <td class="st-note">{r.note && <span set:html={inlineMd(r.note)} />}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  {caption && <figcaption class="st-caption" set:html={inlineMd(caption)} />}
+</figure>
+
+<style>
+  .struct {
+    margin-inline: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .st-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.4rem 1rem;
+    padding: 0.7rem 1.1rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text);
+  }
+  .kw {
+    color: var(--accent);
+  }
+  .st-meta {
+    font-size: 0.72rem;
+    color: var(--faint);
+  }
+  .st-map {
+    padding: 0.9rem 1.1rem 0.2rem;
+  }
+  .st-strip {
+    display: flex;
+    gap: 2px;
+    height: 26px;
+  }
+  .st-seg {
+    min-width: 3px;
+    border-radius: 4px;
+  }
+  .st-seg.field {
+    background: color-mix(in oklab, var(--tc) 55%, transparent);
+    border: 1px solid var(--tc);
+  }
+  .st-seg.pad {
+    background: repeating-linear-gradient(135deg, var(--border-2) 0 2px, transparent 2px 6px);
+    border: 1px dashed var(--border-2);
+  }
+  .st-ruler {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.3rem;
+    font-size: 0.66rem;
+    color: var(--faint);
+  }
+  .st-scroll {
+    overflow-x: auto;
+    padding: 0.4rem 0.4rem 0.5rem;
+  }
+  .st-table {
+    width: 100%;
+    min-width: 540px;
+    border-collapse: collapse;
+    border: 0 !important;
+    font-size: 0.82rem;
+    margin: 0 !important;
+  }
+  .st-table th {
+    text-align: left;
+    padding: 0.45rem 0.7rem;
+    font: 600 0.66rem var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+    background: none !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--border) !important;
+  }
+  .st-table td {
+    padding: 0.38rem 0.7rem;
+    border: 0 !important;
+    border-bottom: 1px dashed var(--border) !important;
+    vertical-align: top;
+  }
+  .st-table tr:last-child td {
+    border-bottom: 0 !important;
+  }
+  .st-off {
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .st-size {
+    color: var(--muted);
+    text-align: right;
+  }
+  .st-name {
+    color: var(--text);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 0.5rem;
+    border-radius: 2px;
+    background: var(--tc);
+    vertical-align: 0.05em;
+  }
+  .st-type {
+    color: var(--text-body);
+    white-space: nowrap;
+  }
+  .st-note {
+    color: var(--muted);
+    font-size: 0.8rem;
+    min-width: 14ch;
+  }
+  tr.pad td {
+    color: var(--faint);
+    font-style: italic;
+  }
+  tr.pad .dot {
+    background: repeating-linear-gradient(135deg, var(--border-2) 0 2px, transparent 2px 4px);
+    outline: 1px dashed var(--border-2);
+  }
+  tr.pad .st-name {
+    font-weight: 400;
+  }
+  .st-caption {
+    padding: 0 1.1rem 0.9rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+</style>

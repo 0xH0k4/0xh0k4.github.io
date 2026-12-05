@@ -1,0 +1,292 @@
+---
+// x86-64 page walk for a virtual address: the index into each paging level and the page offset.
+//   <PageWalk va="0x00007ff6a1b0c010" />
+//   <PageWalk va="fffff800`12345000" cr3="0x1aa000" />        (WinDbg-style backticks are fine)
+//   <PageWalk va="0xffffffff81000000" page="2M" />             (large page: the walk stops at the PD)
+//   <PageWalk va="..." levels={5} />                           (LA57, 5-level paging)
+import { toneStyle, TONE_CYCLE, type Tone } from '../../lib/tones';
+import { inlineMd } from '../../lib/inline-md';
+
+interface Props {
+  va: string;
+  levels?: 4 | 5;
+  page?: '4K' | '2M' | '1G';
+  cr3?: string;
+  title?: string;
+  caption?: string;
+}
+const { va: vaIn, levels = 4, page = '4K', cr3, title = 'Page walk', caption } = Astro.props;
+
+const parse = (s: string, what: string) => {
+  const t = String(s).replace(/[`_\s]/g, '');
+  try {
+    return BigInt(/^0x/i.test(t) ? t : `0x${t}`);
+  } catch {
+    throw new Error(`PageWalk: ${what} "${s}" is not a hex number`);
+  }
+};
+const va = parse(vaIn, 'va');
+if (va < 0n || va >> 64n) throw new Error(`PageWalk: va ${vaIn} is wider than 64 bits`);
+
+const all = [
+  ...(levels === 5 ? [{ name: 'PML5', hi: 56, lo: 48, covers: '256 TiB' }] : []),
+  { name: 'PML4', hi: 47, lo: 39, covers: '512 GiB' },
+  { name: 'PDPT', hi: 38, lo: 30, covers: '1 GiB' },
+  { name: 'PD', hi: 29, lo: 21, covers: '2 MiB' },
+  { name: 'PT', hi: 20, lo: 12, covers: '4 KiB' },
+];
+const last = page === '1G' ? 'PDPT' : page === '2M' ? 'PD' : 'PT';
+const used = all.slice(0, all.findIndex((l) => l.name === last) + 1);
+const offHi = page === '1G' ? 29 : page === '2M' ? 20 : 11;
+const topBit = levels === 5 ? 56 : 47;
+
+const bits = (hi: number, lo: number) => (va >> BigInt(lo)) & ((1n << BigInt(hi - lo + 1)) - 1n);
+const bin = (n: bigint, w: number) => n.toString(2).padStart(w, '0');
+const hx = (n: bigint, w = 0) => `0x${n.toString(16).toUpperCase().padStart(w, '0')}`;
+
+// Canonical: every bit above the top translated bit equals that bit.
+const sign = bits(63, topBit);
+const ones = (1n << BigInt(64 - topBit)) - 1n;
+const state = sign === 0n ? 'user' : sign === ones ? 'kernel' : 'bad';
+
+const steps = used.map((l, i) => {
+  const idx = bits(l.hi, l.lo);
+  return { ...l, idx, entry: idx * 8n, tone: TONE_CYCLE[(i + 1) % TONE_CYCLE.length] };
+});
+const offset = bits(offHi, 0);
+const segs = [
+  { name: 'sign', hi: 63, lo: topBit + 1, val: hx(bits(63, topBit + 1), 4), sub: state === 'bad' ? 'not a copy of bit ' + topBit : `copies of bit ${topBit}`, tone: null as Tone | null },
+  ...steps.map((s) => ({ name: s.name, hi: s.hi, lo: s.lo, val: `${s.idx}`, sub: bin(s.idx, 9), tone: s.tone })),
+  { name: 'offset', hi: offHi, lo: 0, val: hx(offset, Math.ceil((offHi + 1) / 4)), sub: offHi <= 11 ? bin(offset, 12) : `${offHi + 1} bits`, tone: 'accent' as Tone },
+];
+const vaHex = va.toString(16).padStart(16, '0');
+const cr3Base = cr3 ? parse(cr3, 'cr3') & ~0xfffn : null;
+const pageSize = { '4K': '4 KiB', '2M': '2 MiB', '1G': '1 GiB' }[page];
+---
+
+<figure class="pagewalk">
+  <figcaption class="pw-head">
+    <span class="mono">{title}: <b>0x{vaHex.slice(0, 8)}_{vaHex.slice(8)}</b></span>
+    <span class:list={['pw-state', 'mono', state]}>
+      {state === 'user' ? 'canonical, user half' : state === 'kernel' ? 'canonical, kernel half' : 'not canonical: #GP on access'}
+    </span>
+  </figcaption>
+  <div class="pw-scroll">
+    <div class="pw-bar" role="img" aria-label={`Address bits: ${segs.map((s) => `${s.name} ${s.hi} to ${s.lo} = ${s.val}`).join(', ')}`}>
+      {
+        segs.map((s) => (
+          <span class:list={['pw-seg', { sign: s.name === 'sign' }]} style={`${s.tone ? toneStyle(s.tone as Tone) + ';' : ''}flex-grow:${s.hi - s.lo + 1}`}>
+            <span class="pw-name mono">{s.name}</span>
+            <span class="pw-range mono">
+              {s.hi}..{s.lo}
+            </span>
+            <span class="pw-val mono">{s.val}</span>
+            <span class="pw-sub mono">{s.sub}</span>
+          </span>
+        ))
+      }
+    </div>
+  </div>
+  <ol class="pw-steps">
+    <li class="pw-step pw-cr3">
+      <span class="pw-tag mono">CR3</span>
+      <span class="pw-what">{cr3Base !== null ? <>PML{levels} table at physical <code>{hx(cr3Base)}</code></> : <>CR3 holds the physical address of the PML{levels} table</>}</span>
+    </li>
+    {
+      steps.map((s, i) => (
+        <li class="pw-step" style={toneStyle(s.tone)}>
+          <span class="pw-tag mono">
+            {s.name}[{s.idx.toString()}]
+          </span>
+          <span class="pw-what">
+            entry at <code>{cr3Base !== null && i === 0 ? hx(cr3Base + s.entry) : `table + ${hx(s.entry)}`}</code>
+            <span class="pw-note">
+              {i === steps.length - 1 && page !== '4K' ? `PS=1: maps a ${pageSize} page` : `each entry covers ${s.covers}`}
+            </span>
+          </span>
+        </li>
+      ))
+    }
+    <li class="pw-step pw-final">
+      <span class="pw-tag mono">page</span>
+      <span class="pw-what">
+        {pageSize} page + offset <code>{hx(offset)}</code>
+      </span>
+    </li>
+  </ol>
+  {caption && <figcaption class="pw-caption" set:html={inlineMd(caption)} />}
+</figure>
+
+<style>
+  .pagewalk {
+    --pw-red: oklch(var(--cat-l) var(--cat-c) 25);
+    margin-inline: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .pw-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.7rem 1.1rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text-body);
+  }
+  .pw-head b {
+    color: var(--text);
+  }
+  .pw-state {
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border: 1px solid var(--border-2);
+    color: var(--muted);
+  }
+  .pw-state.kernel {
+    color: var(--accent);
+    border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
+  }
+  .pw-state.bad {
+    color: var(--pw-red);
+    border-color: color-mix(in oklab, var(--pw-red) 55%, var(--border));
+  }
+  .pw-scroll {
+    overflow-x: auto;
+    padding: 1rem 1.1rem;
+  }
+  .pw-bar {
+    display: flex;
+    gap: 4px;
+    min-width: 600px;
+  }
+  .pw-seg {
+    --tc: var(--muted);
+    flex-basis: 0;
+    min-width: 0;
+    display: grid;
+    gap: 0.12rem;
+    padding: 0.5rem 0.55rem;
+    border: 1px solid color-mix(in oklab, var(--tc) 50%, var(--border));
+    border-top: 2px solid var(--tc);
+    border-radius: 8px;
+    background: color-mix(in oklab, var(--tc) 9%, var(--bg));
+    text-align: center;
+  }
+  .pw-seg.sign {
+    --tc: var(--faint);
+    background: var(--bg);
+    border-style: dashed;
+    border-top-style: solid;
+  }
+  .pw-name {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--tc);
+    letter-spacing: 0.04em;
+  }
+  .pw-range {
+    font-size: 0.6rem;
+    color: var(--faint);
+  }
+  .pw-val {
+    font-size: 0.92rem;
+    color: var(--text);
+  }
+  .pw-sub {
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    overflow-wrap: anywhere;
+  }
+  .pw-steps {
+    list-style: none;
+    margin: 0 !important;
+    padding: 0.2rem 1.1rem 1rem;
+    display: grid;
+    gap: 0;
+  }
+  .pw-step {
+    --tc: var(--muted);
+    --dot: 1.05rem; /* middle of the first text line */
+    position: relative;
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.9rem;
+    margin: 0 !important;
+    padding: 0.45rem 0 0.45rem 1.1rem;
+    font-size: 0.86rem;
+    color: var(--text-body);
+  }
+  .pw-step::marker {
+    content: none;
+  }
+  /* the chain: a line down the left with a dot per step */
+  .pw-step::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--border-2);
+  }
+  .pw-step:first-child::before {
+    top: var(--dot);
+  }
+  .pw-step:last-child::before {
+    bottom: calc(100% - var(--dot));
+  }
+  .pw-step::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: calc(var(--dot) - 3.5px);
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--tc);
+  }
+  .pw-final {
+    --tc: var(--accent);
+  }
+  .pw-tag {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--tc);
+    white-space: nowrap;
+  }
+  .pw-cr3 .pw-tag {
+    color: var(--text);
+  }
+  .pw-what code {
+    font-size: 0.8em;
+  }
+  .pw-note {
+    margin-left: 0.6rem;
+    font-size: 0.78rem;
+    color: var(--faint);
+  }
+  .pw-caption {
+    padding: 0 1.1rem 0.9rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  @media (max-width: 560px) {
+    .pw-step {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.1rem;
+    }
+    .pw-note {
+      display: block;
+      margin: 0;
+    }
+  }
+</style>

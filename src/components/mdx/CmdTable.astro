@@ -1,0 +1,136 @@
+---
+// Command reference card: command on the left (with copy), what it does on the right.
+//   <CmdTable title="Breakpoints" rows={[['bp kernel32!CreateFileW', 'Break on CreateFileW'], ...]} />
+// Used by cheatsheets, and fine inside posts too.
+import Icon from '../Icon.astro';
+import { inlineMd } from '../../lib/inline-md';
+
+interface Props {
+  title?: string;
+  rows: ([string, string] | { cmd: string; desc: string })[];
+  note?: string;
+}
+const { title, note } = Astro.props;
+const rows = Astro.props.rows.map((r) => (Array.isArray(r) ? { cmd: r[0], desc: r[1] } : r));
+---
+
+<section class="cmdt">
+  {title && <h3 class="cmdt-title">{title}</h3>}
+  <dl>
+    {
+      rows.map((r) => (
+        <div class="cmdt-row">
+          <dt>
+            <code>{r.cmd}</code>
+            <button type="button" class="cmdt-copy" data-copy={r.cmd} aria-label={`Copy ${r.cmd}`}>
+              <Icon name="copy" size={13} class="i-copy" />
+              <Icon name="check" size={13} class="i-check" />
+            </button>
+          </dt>
+          <dd set:html={inlineMd(r.desc)} />
+        </div>
+      ))
+    }
+  </dl>
+  {note && <p class="cmdt-note" set:html={inlineMd(note)} />}
+</section>
+
+<style>
+  .cmdt {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+    break-inside: avoid;
+  }
+  .cmdt-title {
+    margin: 0 !important;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--border);
+    font: 650 0.74rem var(--font-mono) !important;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent) !important;
+  }
+  .cmdt-title::before {
+    content: none !important;
+  }
+  dl {
+    margin: 0;
+  }
+  .cmdt-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 0.4rem 1rem;
+    align-items: start;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px dashed var(--border);
+  }
+  .cmdt-row:last-child {
+    border-bottom: 0;
+  }
+  dt {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+  dt code {
+    font-size: 0.8rem;
+    background: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .cmdt-copy {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-left: auto;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--faint);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s var(--ease);
+  }
+  .cmdt-row:hover .cmdt-copy,
+  .cmdt-copy:focus-visible,
+  .cmdt-copy[data-state='copied'] {
+    opacity: 1;
+  }
+  .cmdt-copy:hover {
+    color: var(--accent);
+    background: var(--surface-2);
+  }
+  @media (hover: none) {
+    .cmdt-copy {
+      opacity: 1;
+    }
+  }
+  dd {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.5;
+    color: var(--text-body);
+  }
+  dd :global(code) {
+    font-size: 0.85em;
+  }
+  .cmdt-note {
+    margin: 0 !important;
+    padding: 0.6rem 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  @media (max-width: 560px) {
+    .cmdt-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

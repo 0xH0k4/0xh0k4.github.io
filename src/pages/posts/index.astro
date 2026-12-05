@@ -1,0 +1,93 @@
+---
+import SubNav from '../../components/SubNav.astro';
+import Base from '../../layouts/Base.astro';
+import PostCard from '../../components/PostCard.astro';
+import { getPosts, categoryCounts } from '../../lib/posts';
+import { catStyle } from '../../data/categories';
+
+const posts = await getPosts();
+const topics = categoryCounts(posts).filter((t) => t.count > 0);
+---
+
+<Base title="Writeups" description="Every writeup: reverse engineering, kernel, exploit development, malware, red and blue team, audits and lab notes.">
+  <SubNav />
+  <header class="wrap page-head">
+    <p class="eyebrow">/posts</p>
+    <h1>Writeups</h1>
+    <p>Long-form notes from the lab. Filter by topic, or press <kbd>/</kbd> to search everything.</p>
+  </header>
+
+  <section class="wrap">
+    {
+      topics.length > 1 && (
+        <div class="filters" role="toolbar" aria-label="Filter by topic">
+          <button type="button" class="chip chip-plain f-btn" aria-pressed="true" data-filter="">
+            All <span class="n">{posts.length}</span>
+          </button>
+          {topics.map((t) => (
+            <button type="button" class="chip f-btn cat" style={catStyle(t)} aria-pressed="false" data-filter={t.slug}>
+              {t.name} <span class="n">{t.count}</span>
+            </button>
+          ))}
+        </div>
+      )
+    }
+    {
+      posts.length ? (
+        <div class="grid-cards" data-post-grid>
+          {posts.map((p) => (
+            <PostCard post={p} heading="h2" />
+          ))}
+        </div>
+      ) : (
+        <div class="empty">
+          <strong>Nothing published yet.</strong>
+          The first writeup is on its way.
+        </div>
+      )
+    }
+  </section>
+</Base>
+
+<style>
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.75rem;
+  }
+  .f-btn {
+    cursor: pointer;
+    height: 32px;
+    padding: 0 0.8rem;
+    font-size: 0.7rem;
+  }
+  .f-btn[aria-pressed='false'] {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--muted);
+  }
+  .f-btn[aria-pressed='false']:hover {
+    color: var(--cat, var(--text));
+    border-color: color-mix(in oklab, var(--cat, var(--muted)) 40%, transparent);
+  }
+  .n {
+    opacity: 0.6;
+  }
+</style>
+
+<script>
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-post-grid] > .card')];
+  const apply = (slug: string) => {
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === slug)));
+    cards.forEach((c) => (c.hidden = !!slug && c.dataset.cat !== slug));
+    const url = new URL(location.href);
+    if (slug) url.searchParams.set('topic', slug);
+    else url.searchParams.delete('topic');
+    history.replaceState(null, '', url);
+  };
+  buttons.forEach((b) => b.addEventListener('click', () => apply(b.dataset.filter ?? '')));
+  const initial = new URL(location.href).searchParams.get('topic');
+  if (initial && buttons.some((b) => b.dataset.filter === initial)) apply(initial);
+</script>

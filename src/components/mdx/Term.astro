@@ -1,0 +1,126 @@
+---
+// Glossary term with a hover/focus definition. Terms live in src/data/glossary.ts.
+//   <Term>SMEP</Term>        looks up "SMEP" (also matches `aka` spellings)
+//   <Term id="rop">return-oriented programming</Term>
+import { GLOSSARY } from '../../data/glossary';
+import { slugify } from '../../lib/posts';
+
+interface Props {
+  id?: string;
+}
+const text = (await Astro.slots.render('default')).replace(/<[^>]+>/g, '').trim();
+const want = slugify(Astro.props.id ?? text);
+const entry = GLOSSARY.find((g) => slugify(g.slug ?? g.term) === want || (g.aka ?? []).some((a) => slugify(a) === want));
+if (!entry) throw new Error(`Glossary: unknown term "${Astro.props.id ?? text}". Add it to src/data/glossary.ts`);
+const slug = slugify(entry.slug ?? entry.term);
+const tipId = `tip-${slug}-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<span class="term" data-term>
+  <span class="term-word" tabindex="0" aria-describedby={tipId}><slot /></span><span class="term-tip" role="tooltip" id={tipId}>
+    <strong>{entry.term}</strong>{entry.expansion && <span class="term-exp"> {entry.expansion}</span>}
+    <span class="term-def">{entry.short}</span>
+    <a class="term-more" href={`/glossary/#${slug}`}>Glossary</a>
+  </span>
+</span>
+
+<style>
+  .term {
+    position: relative;
+    display: inline;
+  }
+  .term-word {
+    cursor: help;
+    text-decoration: underline dotted;
+    text-decoration-color: color-mix(in oklab, var(--accent) 70%, transparent);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    border-radius: 3px;
+  }
+  .term-word:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .term-tip {
+    position: absolute;
+    z-index: 30;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    translate: calc(-50% + var(--shift, 0px)) 4px;
+    width: max-content;
+    max-width: min(320px, 86vw);
+    padding: 0.7rem 0.85rem 0.65rem;
+    border: 1px solid var(--border-2);
+    border-radius: 10px;
+    background: var(--surface-2);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+    font: 400 0.82rem/1.5 var(--font-sans);
+    color: var(--text-body);
+    text-align: left;
+    white-space: normal;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.15s var(--ease),
+      translate 0.15s var(--ease),
+      visibility 0s linear 0.15s;
+  }
+  /* hover bridge, so the pointer can move into the tooltip */
+  .term-tip::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 10px;
+  }
+  .term:hover .term-tip,
+  .term:focus-within .term-tip {
+    opacity: 1;
+    visibility: visible;
+    translate: calc(-50% + var(--shift, 0px)) 0;
+    transition-delay: 0s;
+  }
+  .term-tip strong {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--accent);
+  }
+  .term-exp {
+    color: var(--muted);
+    font-size: 0.76rem;
+  }
+  .term-def {
+    display: block;
+    margin-top: 0.3rem;
+  }
+  .term-more {
+    display: inline-block;
+    margin-top: 0.4rem;
+    font: 0.7rem var(--font-mono);
+    color: var(--muted) !important;
+    text-decoration: none !important;
+  }
+  .term-more:hover {
+    color: var(--accent) !important;
+  }
+</style>
+
+<script>
+  // Keep the tooltip inside the viewport.
+  const fit = (t: HTMLElement) => {
+    const tip = t.querySelector<HTMLElement>('.term-tip');
+    if (!tip) return;
+    tip.style.setProperty('--shift', '0px');
+    const r = tip.getBoundingClientRect();
+    const pad = 10;
+    let shift = 0;
+    if (r.left < pad) shift = pad - r.left;
+    else if (r.right > innerWidth - pad) shift = innerWidth - pad - r.right;
+    tip.style.setProperty('--shift', `${shift}px`);
+  };
+  for (const t of document.querySelectorAll<HTMLElement>('[data-term]')) {
+    t.addEventListener('pointerenter', () => fit(t));
+    t.addEventListener('focusin', () => fit(t));
+  }
+</script>

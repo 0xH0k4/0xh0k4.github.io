@@ -1,0 +1,31 @@
+---
+// Inline CVE badge linking to the CVE record. <Cve id="CVE-2024-3094" />
+interface Props {
+  id: string;
+}
+const { id } = Astro.props;
+const clean = id.trim().toUpperCase();
+---
+
+<a class="cve" href={`https://www.cve.org/CVERecord?id=${clean}`} target="_blank" rel="noopener noreferrer">{clean}</a>
+
+<style>
+  .cve {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.05em 0.45em;
+    border-radius: 6px;
+    border: 1px solid color-mix(in oklab, oklch(var(--cat-l) var(--cat-c) 25) 45%, var(--border));
+    background: color-mix(in oklab, oklch(var(--cat-l) var(--cat-c) 25) 10%, transparent);
+    color: oklch(var(--cat-l) var(--cat-c) 25) !important;
+    font: 600 0.82em var(--font-mono);
+    text-decoration: none !important;
+    white-space: nowrap;
+  }
+  .cve::after {
+    content: none !important;
+  }
+  .cve:hover {
+    background: color-mix(in oklab, oklch(var(--cat-l) var(--cat-c) 25) 20%, transparent);
+  }
+</style>

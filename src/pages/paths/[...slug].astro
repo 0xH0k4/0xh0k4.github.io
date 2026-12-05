@@ -1,0 +1,303 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import SubNav from '../../components/SubNav.astro';
+import Icon from '../../components/Icon.astro';
+import * as mdx from '../../components/mdx';
+import { getPaths, STEP_LABEL, type LearningPath } from '../../lib/paths';
+import { formatDate } from '../../lib/posts';
+import { inlineMd } from '../../lib/inline-md';
+import { getCategory, catStyle } from '../../data/categories';
+
+export async function getStaticPaths() {
+  return (await getPaths()).map((p) => ({ params: { slug: p.id }, props: { path: p } }));
+}
+const { path } = Astro.props as { path: LearningPath };
+const { Content } = await render(path.entry);
+const d = path.entry.data;
+const cat = d.category ? getCategory(d.category) : null;
+const LEVEL = { intro: 'Intro', intermediate: 'Intermediate', advanced: 'Advanced' } as const;
+const keys = path.steps.map((s) => s.key).join('|');
+const cont = JSON.stringify(path.steps.map(({ key, url, title }) => ({ key, url, title })));
+const ext = (external: boolean) => (external ? { target: '_blank', rel: 'noopener noreferrer' } : {});
+---
+
+<Base title={`${d.title}: learning path`} description={d.description} noindex={d.draft} image={`/og/paths/${path.id}.png`}>
+  <SubNav />
+  <article class:list={['path-page', { cat }]} style={cat ? catStyle(cat) : undefined} data-pagefind-body data-pagefind-filter="type:Path">
+    <header class="wrap pp-head">
+      <nav class="crumbs mono" aria-label="Breadcrumb" data-pagefind-ignore>
+        <a href="/paths/">paths</a> / {path.id}
+      </nav>
+      <div class="chips" data-pagefind-ignore>
+        {cat && <a class="chip" href={`/categories/${cat.slug}/`}><span class="chip-dot" />{cat.name}</a>}
+        {d.level && <span class="chip chip-plain">{LEVEL[d.level]}</span>}
+        {d.draft && <span class="chip chip-draft">Draft, not published</span>}
+      </div>
+      <h1 data-pagefind-meta="title">{d.title}</h1>
+      <p class="lead">{d.description}</p>
+      <p class="meta mono" data-pagefind-ignore>
+        <Icon name="route" size={14} />
+        {path.steps.length} steps
+        {path.minutes > 0 && <><span class="sep">/</span>~{path.minutes} min of reading</>}
+        {d.updated && <><span class="sep">/</span>updated {formatDate(d.updated, 'long')}</>}
+      </p>
+    </header>
+
+    <div class="wrap pp-body">
+      {path.entry.body?.trim() && <div class="prose pp-intro"><Content components={{ ...mdx }} /></div>}
+
+      <div class="pp-progress" data-progress-keys={keys} data-pagefind-ignore>
+        <div class="pp-row">
+          <span class="pp-label mono" data-progress-label>0 of {path.steps.length} done</span>
+          <button type="button" class="pp-reset mono" data-progress-reset={keys}>reset</button>
+        </div>
+        <span class="pbar"><span /></span>
+        <a class="btn btn-primary pp-continue" href={path.steps[0].url} data-continue={cont}>
+          <span class="pc-text"><span data-continue-verb>Start</span>: <span data-continue-title>{path.steps[0].title}</span></span>
+          <Icon name="arrow-right" size={15} />
+        </a>
+      </div>
+
+      <ol class="steps" data-pagefind-ignore>
+        {
+          path.steps.map((s, i) => (
+            <li class="step" data-step>
+              <span class="sn mono" aria-hidden="true">
+                <span class="sn-n">{String(i + 1).padStart(2, '0')}</span>
+                <Icon name="check" size={14} class="sn-ok" />
+              </span>
+              <div class="sb">
+                <span class:list={['sk', 'mono', s.kind]}>
+                  {STEP_LABEL[s.kind]}
+                  {s.minutes ? ` / ${s.minutes} min` : ''}
+                </span>
+                <a class="st" href={s.url} {...ext(s.external)}>
+                  {s.title}
+                  {s.external && <Icon name="external" size={13} />}
+                </a>
+                {s.description && <p class="sd">{s.description}</p>}
+                {s.note && <p class="snote" set:html={inlineMd(s.note)} />}
+              </div>
+              <label class="done-toggle">
+                <input type="checkbox" data-done={s.key} aria-label={`Mark "${s.title}" as done`} />
+                <span>Done</span>
+              </label>
+            </li>
+          ))
+        }
+      </ol>
+      <p class="pp-privacy mono" data-pagefind-ignore>Progress is saved in this browser only. Nothing is sent anywhere.</p>
+    </div>
+  </article>
+</Base>
+
+<script>
+  import '../../scripts/progress.ts';
+</script>
+
+<style>
+  .path-page {
+    --c: var(--cat, var(--accent));
+  }
+  .pp-head {
+    padding-top: clamp(1.5rem, 4vw, 3rem);
+    padding-bottom: 1.5rem;
+  }
+  .crumbs {
+    font-size: 0.76rem;
+    color: var(--faint);
+  }
+  .crumbs a:hover {
+    color: var(--accent);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1.1rem;
+  }
+  h1 {
+    margin-top: 1rem;
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+  }
+  .lead {
+    margin: 0.9rem 0 0;
+    max-width: 66ch;
+    font-size: 1.08rem;
+    color: var(--muted);
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 1.2rem 0 0;
+    font-size: 0.76rem;
+    color: var(--faint);
+  }
+  .sep {
+    color: var(--border-2);
+  }
+  .pp-body > * {
+    max-width: 760px;
+  }
+  .pp-intro {
+    margin-bottom: 1.75rem;
+  }
+  .pp-progress {
+    display: grid;
+    gap: 0.7rem;
+    padding: 1.1rem 1.2rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+  }
+  .pp-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .pp-label {
+    font-size: 0.78rem;
+    color: var(--text-body);
+  }
+  .pp-progress.is-complete .pp-label {
+    color: var(--accent);
+  }
+  .pp-reset {
+    border: 0;
+    background: none;
+    padding: 0;
+    font-size: 0.7rem;
+    color: var(--faint);
+    cursor: pointer;
+  }
+  .pp-reset:hover {
+    color: var(--text);
+  }
+  .pp-progress:not(.is-started) .pp-reset {
+    visibility: hidden;
+  }
+  .pp-continue {
+    justify-self: start;
+    max-width: 100%;
+  }
+  .pc-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .steps {
+    list-style: none;
+    margin: 1.5rem 0 0;
+    padding: 0;
+    display: grid;
+  }
+  .step {
+    position: relative;
+    display: grid;
+    grid-template-columns: 2.4rem minmax(0, 1fr) auto;
+    gap: 1rem;
+    padding: 1.1rem 0;
+    border-top: 1px dashed var(--border);
+  }
+  .step:first-child {
+    border-top: 0;
+  }
+  .sn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.2rem;
+    height: 2.2rem;
+    border: 1px solid var(--border-2);
+    border-radius: 50%;
+    background: var(--surface);
+    font-size: 0.74rem;
+    color: var(--muted);
+  }
+  .sn :global(.sn-ok) {
+    display: none;
+  }
+  .step.is-done .sn {
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: var(--accent-ink);
+  }
+  .step.is-done .sn-n {
+    display: none;
+  }
+  .step.is-done .sn :global(.sn-ok) {
+    display: block;
+  }
+  .sb {
+    display: grid;
+    gap: 0.3rem;
+    min-width: 0;
+  }
+  .sk {
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .sk.ctf {
+    color: oklch(var(--cat-l) var(--cat-c) 25);
+  }
+  .sk.cheatsheet {
+    color: oklch(var(--cat-l) var(--cat-c) 205);
+  }
+  .sk.link {
+    color: oklch(var(--cat-l) var(--cat-c) 75);
+  }
+  .st {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: var(--font-display);
+    font-size: 1.14rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .st:hover {
+    color: var(--accent);
+  }
+  .st :global(svg) {
+    color: var(--faint);
+  }
+  .step.is-done .st {
+    color: var(--muted);
+  }
+  .sd {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .snote {
+    margin: 0.2rem 0 0;
+    padding-left: 0.75rem;
+    border-left: 2px solid color-mix(in oklab, var(--c) 50%, var(--border));
+    font-size: 0.88rem;
+    color: var(--text-body);
+  }
+  .done-toggle {
+    align-self: start;
+    margin-top: 0.15rem;
+  }
+  .pp-privacy {
+    margin: 1.5rem 0 0;
+    font-size: 0.7rem;
+    color: var(--faint);
+  }
+  @media (max-width: 560px) {
+    .step {
+      grid-template-columns: 2.2rem minmax(0, 1fr);
+    }
+    .done-toggle {
+      grid-column: 2;
+    }
+  }
+</style>

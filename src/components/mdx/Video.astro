@@ -1,0 +1,31 @@
+---
+// Local screen recording. Put the file in public/media/ and use <Video src="/media/demo.mp4" caption="..." />
+interface Props {
+  src: string;
+  poster?: string;
+  caption?: string;
+  loop?: boolean;
+}
+const { src, poster, caption, loop = false } = Astro.props;
+const type = src.endsWith('.webm') ? 'video/webm' : 'video/mp4';
+---
+
+<figure class="figure video">
+  <video controls preload="metadata" playsinline poster={poster} loop={loop} muted={loop} autoplay={loop}>
+    <source src={src} type={type} />
+  </video>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+  .video {
+    margin-inline: 0;
+  }
+  video {
+    display: block;
+    width: 100%;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: #000;
+  }
+</style>

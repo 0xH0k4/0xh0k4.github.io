@@ -1,0 +1,198 @@
+---
+// A screenshot with numbered markers and the notes under it.
+//   import dbg from './x64dbg.png';
+//   <Annotated src={dbg} alt="x64dbg stopped at VirtualAlloc" caption="..." marks={[
+//     { x: 24, y: 31, text: 'Breakpoint on `VirtualAlloc`' },              // a pin, x/y in % of the image
+//     { x: 61, y: 8, w: 37, h: 30, text: 'RAX holds the new buffer' },     // a box: add w/h (also %)
+//   ]} />
+// Hover or tap a marker to light up its note, and the other way round.
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { inlineMd } from '../../lib/inline-md';
+import { toneStyle, type Tone } from '../../lib/tones';
+
+interface Mark {
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  text: string;
+  tone?: Tone;
+}
+interface Props {
+  src: ImageMetadata | string;
+  alt: string;
+  marks: Mark[];
+  caption?: string;
+  wide?: boolean;
+}
+const { src, alt, marks, caption, wide = false } = Astro.props;
+const meta = typeof src === 'string' ? null : src;
+const pct = (n: number, what: string, i: number) => {
+  if (typeof n !== 'number' || n < 0 || n > 100) throw new Error(`Annotated: mark ${i + 1} ${what} must be a percentage from 0 to 100, got ${n}`);
+  return `${n}%`;
+};
+---
+
+<figure class:list={['figure', 'annot', { wide }]} data-annot>
+  <div class="an-stage">
+    {
+      meta && meta.format !== 'svg' ? (
+        <Image src={meta} alt={alt} widths={[640, 960, 1400, meta.width].filter((w, i, a) => w <= meta.width && a.indexOf(w) === i)} sizes={wide ? '(min-width: 1200px) 1100px, 100vw' : '(min-width: 800px) 760px, 100vw'} />
+      ) : (
+        <img src={meta ? meta.src : (src as string)} width={meta?.width} height={meta?.height} alt={alt} loading="lazy" decoding="async" />
+      )
+    }
+    {
+      marks.map((m, i) =>
+        m.w != null && m.h != null ? (
+          <span class="an-box" data-n={i + 1} style={`${toneStyle(m.tone)};left:${pct(m.x, 'x', i)};top:${pct(m.y, 'y', i)};width:${pct(m.w, 'w', i)};height:${pct(m.h, 'h', i)}`} aria-hidden="true" />
+        ) : null,
+      )
+    }
+    {
+      marks.map((m, i) => (
+        <button type="button" class:list={['an-pin', 'mono', { corner: m.w != null }]} data-n={i + 1} style={`${toneStyle(m.tone)};left:${pct(m.x, 'x', i)};top:${pct(m.y, 'y', i)}`} aria-label={`Note ${i + 1}`}>
+          {i + 1}
+        </button>
+      ))
+    }
+  </div>
+  <ol class="an-notes">
+    {
+      marks.map((m, i) => (
+        <li data-n={i + 1} tabindex="-1" style={toneStyle(m.tone)}>
+          <span class="an-num mono">{i + 1}</span>
+          <span set:html={inlineMd(m.text)} />
+        </li>
+      ))
+    }
+  </ol>
+  {caption && <figcaption set:html={inlineMd(caption)} />}
+</figure>
+
+<style>
+  .annot {
+    margin-inline: 0;
+  }
+  .wide {
+    margin-inline: calc(-1 * min(4vw, 3rem));
+  }
+  @media (max-width: 1100px) {
+    .wide {
+      margin-inline: 0;
+    }
+  }
+  .an-stage {
+    position: relative;
+    line-height: 0;
+  }
+  .an-stage :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .an-box {
+    position: absolute;
+    border: 2px solid var(--tc);
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--tc) 8%, transparent);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+    pointer-events: none;
+    transition:
+      background 0.15s var(--ease),
+      box-shadow 0.15s var(--ease);
+  }
+  .an-pin {
+    position: absolute;
+    translate: -50% -50%;
+    display: grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    padding: 0;
+    border: 2px solid var(--bg);
+    border-radius: 50%;
+    background: var(--tc);
+    color: var(--bg);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.45);
+    transition: scale 0.15s var(--ease);
+  }
+  .an-pin.corner {
+    translate: -35% -35%;
+  }
+  .annot :global(.on.an-pin) {
+    scale: 1.2;
+  }
+  .annot :global(.on.an-box) {
+    background: color-mix(in oklab, var(--tc) 18%, transparent);
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.35),
+      0 0 0 6px color-mix(in oklab, var(--tc) 25%, transparent);
+  }
+  .an-notes {
+    list-style: none;
+    margin: 0.8rem 0 0 !important;
+    padding: 0;
+    display: grid;
+    gap: 0.3rem;
+  }
+  .an-notes li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.7rem;
+    align-items: baseline;
+    margin: 0 !important;
+    padding: 0.4rem 0.7rem;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: var(--text-body);
+    transition: background 0.15s var(--ease);
+  }
+  .an-notes li::marker {
+    content: none;
+  }
+  .an-notes li.on,
+  .an-notes li:focus {
+    background: var(--surface);
+    outline: none;
+  }
+  .an-num {
+    display: inline-grid;
+    place-items: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--tc) 18%, transparent);
+    color: var(--tc);
+    font-size: 0.66rem;
+    font-weight: 700;
+  }
+</style>
+
+<script>
+  for (const fig of document.querySelectorAll<HTMLElement>('[data-annot]')) {
+    const group = (n: string) => fig.querySelectorAll<HTMLElement>(`[data-n="${n}"]`);
+    const set = (n: string, on: boolean) => group(n).forEach((el) => el.classList.toggle('on', on));
+    for (const el of fig.querySelectorAll<HTMLElement>('.an-pin, .an-notes li')) {
+      const n = el.dataset.n!;
+      el.addEventListener('mouseenter', () => set(n, true));
+      el.addEventListener('mouseleave', () => set(n, false));
+    }
+    for (const pin of fig.querySelectorAll<HTMLElement>('.an-pin')) {
+      pin.addEventListener('click', () => {
+        const n = pin.dataset.n!;
+        fig.querySelectorAll('.on').forEach((el) => el.classList.remove('on'));
+        set(n, true);
+        const li = fig.querySelector<HTMLElement>(`.an-notes li[data-n="${n}"]`);
+        li?.focus({ preventScroll: true });
+        li?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+    }
+  }
+</script>

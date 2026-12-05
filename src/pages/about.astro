@@ -1,0 +1,130 @@
+---
+import Base from '../layouts/Base.astro';
+import Logo from '../components/Logo.astro';
+import Icon from '../components/Icon.astro';
+import { CATEGORIES, catStyle } from '../data/categories';
+import { SITE } from '../site.config';
+---
+
+<Base title="About" description="Who writes here, how the writeups are made, and how to reach out.">
+  <header class="wrap page-head about-head">
+    <Logo size={64} />
+    <div>
+      <p class="eyebrow">/about</p>
+      <h1>H0k4</h1>
+      <p>{SITE.tagline} How does this really work, and what happens if I poke it?</p>
+    </div>
+  </header>
+
+  <section class="wrap about-grid">
+    <div class="prose">
+      <h2 id="what">What you will find</h2>
+      <p>
+        Long-form writeups from my own lab: taking binaries apart, kernel and OS internals, exploit development,
+        malware as a craft, and the experiments that did not go to plan. Some posts are short notes. Some are
+        multi-part series.
+      </p>
+
+      <h2 id="how">How the writeups are made</h2>
+      <ul>
+        <li>Own lab, own tests. Every number comes with the setup to rerun it.</li>
+        <li>Sources are linked and authors are credited.</li>
+        <li>Offensive topics are explained together with the fix or the detection.</li>
+        <li>No private data, nothing under NDA.</li>
+        <li>Mistakes get fixed in public. Every post has a "Report a mistake" link.</li>
+      </ul>
+
+      <h2 id="contact">Contact</h2>
+      <p>
+        The fastest way is <a href={SITE.links.x} target="_blank" rel="noopener noreferrer">X</a>. For corrections, open an
+        issue on the <a href={SITE.repo} target="_blank" rel="noopener noreferrer">site repo</a>.
+      </p>
+
+      <h2 id="disclaimer">Disclaimer</h2>
+      <p>
+        Everything here is for research and education. Run it only on systems you own or are allowed to test.
+        Opinions are my own.
+      </p>
+    </div>
+
+    <aside class="side">
+      <div class="box">
+        <p class="eyebrow">Topics</p>
+        <div class="chips">
+          {CATEGORIES.map((c) => <a href={`/categories/${c.slug}/`} class="chip cat" style={catStyle(c)}>{c.name}</a>)}
+        </div>
+      </div>
+      <div class="box">
+        <p class="eyebrow">Elsewhere</p>
+        <a class="row" href={SITE.links.x} target="_blank" rel="noopener noreferrer"><Icon name="x" size={14} /> {SITE.x}</a>
+        <a class="row" href={SITE.links.github} target="_blank" rel="noopener noreferrer"><Icon name="github" size={15} /> github.com/0xH0k4</a>
+        <a class="row" href="/rss.xml"><Icon name="rss" size={15} /> RSS feed</a>
+      </div>
+      <div class="box">
+        <p class="eyebrow">Colophon</p>
+        <p class="small">Built from scratch with Astro. Fonts are served from this site. No analytics, no cookies, no third-party scripts.</p>
+      </div>
+    </aside>
+  </section>
+</Base>
+
+<style>
+  .about-head {
+    display: flex;
+    gap: 1.5rem;
+    align-items: center;
+  }
+  .about-head :global(.logo) {
+    color: var(--text);
+  }
+  .about-grid {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) 300px;
+    gap: clamp(2rem, 5vw, 4rem);
+    align-items: start;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    position: sticky;
+    top: calc(var(--header-h) + 1.5rem);
+  }
+  .box {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    padding: 1.1rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font: 0.85rem var(--font-mono);
+    color: var(--muted);
+  }
+  .row:hover {
+    color: var(--accent);
+  }
+  .small {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+  @media (max-width: 900px) {
+    .about-grid {
+      grid-template-columns: 1fr;
+    }
+    .side {
+      position: static;
+    }
+  }
+</style>

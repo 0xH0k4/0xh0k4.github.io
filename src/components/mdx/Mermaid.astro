@@ -1,0 +1,14 @@
+---
+// Same as a ```mermaid fence, for use inside other components. Rendered at build time.
+import { renderMermaid, mermaidId, mermaidFigureHtml } from '../../lib/mermaid-render.mjs';
+
+interface Props {
+  code: string;
+  caption?: string;
+}
+const { code, caption } = Astro.props;
+const src = code.trim();
+const svgs = await renderMermaid(src, mermaidId(`${Astro.url.pathname}#${src}`));
+---
+
+<figure class="mermaid-diagram" set:html={mermaidFigureHtml(svgs, caption)} />

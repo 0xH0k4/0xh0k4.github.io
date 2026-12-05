@@ -1,0 +1,115 @@
+---
+// <Tabs> <TabItem label="C"> ... </TabItem> <TabItem label="Python"> ... </TabItem> </Tabs>
+// Tabs with the same `sync` key switch together across the page (e.g. sync="lang").
+interface Props {
+  sync?: string;
+}
+const { sync } = Astro.props;
+---
+
+<tab-group class="tabs" data-sync={sync}>
+  <div class="tabs-list" role="tablist"></div>
+  <div class="tabs-panels"><slot /></div>
+</tab-group>
+
+<style>
+  .tabs {
+    display: block;
+  }
+  .tabs-list {
+    display: flex;
+    gap: 0.25rem;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 1rem;
+  }
+  .tabs-list:empty {
+    display: none;
+  }
+  .tabs-list :global(button) {
+    position: relative;
+    padding: 0.55rem 0.9rem;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: 550 0.85rem var(--font-sans);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .tabs-list :global(button:hover) {
+    color: var(--text);
+  }
+  .tabs-list :global(button[aria-selected='true']) {
+    color: var(--text);
+  }
+  .tabs-list :global(button[aria-selected='true'])::after {
+    content: '';
+    position: absolute;
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  .tabs-panels :global(.tab-panel > * + *) {
+    margin-top: 1rem;
+  }
+</style>
+
+<script>
+  class TabGroup extends HTMLElement {
+    connectedCallback() {
+      if (this.dataset.ready) return;
+      this.dataset.ready = '1';
+      const list = this.querySelector<HTMLElement>(':scope > .tabs-list')!;
+      const panels = [...this.querySelectorAll<HTMLElement>(':scope > .tabs-panels > .tab-panel')];
+      const uid = Math.random().toString(36).slice(2, 8);
+      const buttons = panels.map((p, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.role = 'tab';
+        b.id = `tab-${uid}-${i}`;
+        b.textContent = p.dataset.label ?? `Tab ${i + 1}`;
+        p.id = `panel-${uid}-${i}`;
+        p.setAttribute('role', 'tabpanel');
+        p.setAttribute('aria-labelledby', b.id);
+        b.setAttribute('aria-controls', p.id);
+        b.addEventListener('click', () => this.select(i, true));
+        b.addEventListener('keydown', (e) => {
+          const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+          if (!d) return;
+          const n = (i + d + panels.length) % panels.length;
+          this.select(n, true);
+          buttons[n].focus();
+        });
+        list.append(b);
+        return b;
+      });
+      (this as any)._b = buttons;
+      (this as any)._p = panels;
+      const saved = this.dataset.sync ? localStorage.getItem(`tabs:${this.dataset.sync}`) : null;
+      const start = saved ? Math.max(0, panels.findIndex((p) => p.dataset.label === saved)) : 0;
+      this.select(start, false);
+    }
+    select(i: number, user: boolean) {
+      const b: HTMLButtonElement[] = (this as any)._b;
+      const p: HTMLElement[] = (this as any)._p;
+      b.forEach((x, j) => {
+        x.setAttribute('aria-selected', String(i === j));
+        x.tabIndex = i === j ? 0 : -1;
+      });
+      p.forEach((x, j) => (x.hidden = i !== j));
+      if (user && this.dataset.sync) {
+        const label = p[i].dataset.label ?? '';
+        localStorage.setItem(`tabs:${this.dataset.sync}`, label);
+        document.querySelectorAll<TabGroup>(`tab-group[data-sync="${this.dataset.sync}"]`).forEach((g) => {
+          if (g === this) return;
+          const k = ((g as any)._p as HTMLElement[]).findIndex((x) => x.dataset.label === label);
+          if (k >= 0) g.select(k, false);
+        });
+      }
+    }
+  }
+  customElements.define('tab-group', TabGroup);
+</script>

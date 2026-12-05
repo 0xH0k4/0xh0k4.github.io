@@ -1,0 +1,214 @@
+---
+// File / sample facts with copyable hashes and lookup links.
+import CopyButton from './CopyButton.astro';
+import Icon from '../Icon.astro';
+
+interface Props {
+  name: string;
+  family?: string;
+  type?: string;
+  size?: string;
+  arch?: string;
+  compiler?: string;
+  sha256?: string;
+  sha1?: string;
+  md5?: string;
+  imphash?: string;
+  ssdeep?: string;
+  firstSeen?: string;
+  source?: string;
+  note?: string;
+  links?: boolean;
+}
+const p = Astro.props;
+const facts = [
+  ['Type', p.type],
+  ['Size', p.size],
+  ['Arch', p.arch],
+  ['Toolchain', p.compiler],
+  ['First seen', p.firstSeen],
+  ['Source', p.source],
+].filter(([, v]) => v) as [string, string][];
+const hashes = [
+  ['SHA256', p.sha256],
+  ['SHA1', p.sha1],
+  ['MD5', p.md5],
+  ['Imphash', p.imphash],
+  ['ssdeep', p.ssdeep],
+].filter(([, v]) => v) as [string, string][];
+const links =
+  p.links !== false && p.sha256
+    ? [
+        { label: 'MalwareBazaar', href: `https://bazaar.abuse.ch/sample/${p.sha256}/` },
+        { label: 'VirusTotal', href: `https://www.virustotal.com/gui/file/${p.sha256}` },
+      ]
+    : [];
+---
+
+<section class="sample" aria-label={`Sample ${p.name}`}>
+  <header class="s-head">
+    <span class="s-icon"><Icon name="file" size={18} /></span>
+    <div class="s-name">
+      <span class="eyebrow">Sample</span>
+      <strong class="mono">{p.name}</strong>
+    </div>
+    {p.family && <span class="chip s-family">{p.family}</span>}
+  </header>
+  {
+    facts.length > 0 && (
+      <dl class="s-facts">
+        {facts.map(([k, v]) => (
+          <div>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
+  {
+    hashes.length > 0 && (
+      <dl class="s-hashes">
+        {hashes.map(([k, v]) => (
+          <div class="s-hash">
+            <dt>{k}</dt>
+            <dd class="mono">{v}</dd>
+            <CopyButton value={v} label={`Copy ${k}`} />
+          </div>
+        ))}
+      </dl>
+    )
+  }
+  {p.note && <p class="s-note">{p.note}</p>}
+  {
+    links.length > 0 && (
+      <footer class="s-links">
+        {links.map((l) => (
+          <a href={l.href} target="_blank" rel="noopener noreferrer">
+            {l.label} <Icon name="external" size={13} />
+          </a>
+        ))}
+      </footer>
+    )
+  }
+</section>
+
+<style>
+  .sample {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+    font-size: 0.92rem;
+  }
+  .s-head {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 1rem 1.2rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .s-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--accent);
+  }
+  .s-name {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+  .s-name strong {
+    color: var(--text);
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+  .s-family {
+    margin-left: auto;
+    --cat: oklch(var(--cat-l) var(--cat-c) 24);
+  }
+  dl {
+    margin: 0;
+  }
+  dt {
+    font: 600 0.68rem/1.4 var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+    color: var(--text);
+  }
+  .s-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem 1.5rem;
+    padding: 1rem 1.2rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .s-facts dd {
+    margin-top: 0.2rem;
+  }
+  .s-hashes {
+    padding: 0.4rem 0.6rem;
+  }
+  .s-hash {
+    display: grid;
+    grid-template-columns: 76px 1fr auto;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.5rem 0.6rem;
+    border-radius: 9px;
+  }
+  .s-hash:hover {
+    background: var(--surface-2);
+  }
+  .s-hash dd {
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+    color: var(--text-body);
+  }
+  .s-note {
+    margin: 0;
+    padding: 0.8rem 1.2rem;
+    color: var(--muted);
+    font-size: 0.86rem;
+    border-top: 1px solid var(--border);
+  }
+  .s-links {
+    display: flex;
+    gap: 1.2rem;
+    padding: 0.8rem 1.2rem;
+    border-top: 1px solid var(--border);
+    font: 0.8rem var(--font-mono);
+  }
+  .s-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--muted);
+    text-decoration: none !important;
+  }
+  .s-links a::after {
+    content: none !important;
+  }
+  .s-links a:hover {
+    color: var(--accent);
+  }
+  @media (max-width: 560px) {
+    .s-hash {
+      grid-template-columns: 1fr auto;
+    }
+    .s-hash dt {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

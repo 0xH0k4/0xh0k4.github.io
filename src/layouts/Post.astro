@@ -1,0 +1,750 @@
+---
+import type { MarkdownHeading } from 'astro';
+import { getImage } from 'astro:assets';
+import Base from './Base.astro';
+import PosterArt from '../components/PosterArt.astro';
+import Cover from '../components/Cover.astro';
+import Toc from '../components/Toc.astro';
+import PostCard from '../components/PostCard.astro';
+import Icon from '../components/Icon.astro';
+import Logo from '../components/Logo.astro';
+import { getCategory, catStyle } from '../data/categories';
+import Challenge from '../components/mdx/Challenge.astro';
+import { formatDate, readingTime, wordCount, slugify, getRelated, getBacklinks, postUrl, type Post } from '../lib/posts';
+import { SITE } from '../site.config';
+import { pathsForPost } from '../lib/paths';
+
+interface Props {
+  post: Post;
+  headings: MarkdownHeading[];
+  all: Post[];
+}
+const { post, headings, all } = Astro.props;
+const d = post.data;
+const cat = getCategory(d.category);
+const site = Astro.site ?? new URL(SITE.url);
+const url = new URL(postUrl(post), site).toString();
+const words = wordCount(post.body);
+const minutes = readingTime(post.body);
+
+const og =
+  d.cover && d.cover.format !== 'svg'
+    ? (await getImage({ src: d.cover, width: Math.min(1200, d.cover.width), format: 'jpg', quality: 84 })).src
+    : `/og/${post.id}.png`;
+
+const toc = headings.filter((h) => h.depth >= 2 && h.depth <= 3 && h.slug !== 'footnote-label');
+const showToc = d.toc && toc.length > 1;
+
+const idx = all.findIndex((p) => p.id === post.id);
+const newer = idx > 0 ? all[idx - 1] : undefined;
+const older = idx >= 0 && idx < all.length - 1 ? all[idx + 1] : undefined;
+const related = getRelated(post, all, 3);
+const backlinks = getBacklinks(post, all);
+const inPaths = await pathsForPost(post.id);
+const series = d.series
+  ? all.filter((p) => p.data.series === d.series).sort((a, b) => (a.data.seriesPart ?? 0) - (b.data.seriesPart ?? 0))
+  : [];
+
+const LEVEL = { intro: 'Intro', intermediate: 'Intermediate', advanced: 'Advanced' } as const;
+const xShare = `https://x.com/intent/post?text=${encodeURIComponent(d.title)}&url=${encodeURIComponent(url)}`;
+const issue = `${SITE.repo}/issues/new?title=${encodeURIComponent(`Fix: ${d.title}`)}&body=${encodeURIComponent(`Post: ${url}\n\nWhat is wrong:\n`)}`;
+
+const jsonld = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: d.title,
+  description: d.description,
+  datePublished: d.date.toISOString(),
+  dateModified: (d.updated ?? d.date).toISOString(),
+  url,
+  image: new URL(og, site).toString(),
+  articleSection: cat.name,
+  keywords: d.tags.join(', '),
+  wordCount: words,
+  author: { '@type': 'Person', name: SITE.author, url: SITE.url },
+};
+---
+
+<Base
+  title={d.title}
+  description={d.description}
+  image={og}
+  type="article"
+  noindex={d.draft}
+  published={d.date}
+  modified={d.updated}
+  tags={d.tags}
+  jsonld={jsonld}
+>
+  <div class="progress" aria-hidden="true"><span data-progress></span></div>
+
+  <article class="post cat" style={catStyle(cat)} data-pagefind-body data-pagefind-filter={`type:${d.ctf ? 'CTF' : 'Writeup'}`}>
+    <header class="wrap post-head">
+      <nav class="crumbs mono" aria-label="Breadcrumb" data-pagefind-ignore>
+        <a href="/posts/">writeups</a><span>/</span><a href={`/categories/${cat.slug}/`}>{cat.slug}</a>
+      </nav>
+      <div class="chips" data-pagefind-ignore>
+        <a class="chip chip-dot" href={`/categories/${cat.slug}/`} data-pagefind-filter="category">{cat.name}</a>
+        {d.level && <span class="chip chip-plain">{LEVEL[d.level]}</span>}
+        {d.tlp && <span class={`chip tlp tlp-${d.tlp.replace('+', '-')}`}>TLP:{d.tlp.toUpperCase()}</span>}
+        {
+          d.series && (
+            <a class="chip chip-plain" href={`/series/${slugify(d.series)}/`}>
+              {d.series} / part {d.seriesPart ?? 1}
+            </a>
+          )
+        }
+        {d.draft && <span class="chip chip-draft">Draft, not published</span>}
+      </div>
+      <h1 class="post-title">{d.title}</h1>
+      <p class="post-lead">{d.description}</p>
+      <div class="post-meta" data-pagefind-ignore>
+        <span class="byline"><Logo size={20} /> {SITE.author}</span>
+        <span><Icon name="calendar" size={15} /><time datetime={d.date.toISOString()}>{formatDate(d.date, 'long')}</time></span>
+        {
+          d.updated && (
+            <span>
+              updated <time datetime={d.updated.toISOString()}>{formatDate(d.updated)}</time>
+            </span>
+          )
+        }
+        <span><Icon name="clock" size={15} />{minutes} min read</span>
+        <span class="hide-sm">{words.toLocaleString('en-US')} words</span>
+      </div>
+    </header>
+
+    <div class="wrap post-cover" data-pagefind-ignore>
+      {
+        d.cover ? (
+          <figure class="cover">
+            <Cover src={d.cover} alt={d.coverAlt ?? ''} widths={[800, 1200, 1800]} sizes="(min-width: 1240px) 1200px, 100vw" eager />
+            {d.coverCredit && <figcaption>{d.coverCredit}</figcaption>}
+          </figure>
+        ) : (
+          <div class="cover cover-art">
+            <PosterArt seed={post.id} category={cat.slug} variant="banner" />
+          </div>
+        )
+      }
+    </div>
+
+    <div class:list={['wrap', 'post-grid', { 'no-toc': !showToc }]}>
+      <div class="post-main">
+        {
+          showToc && (
+            <details class="toc-mobile" data-pagefind-ignore>
+              <summary>
+                <Icon name="layers" size={16} /> On this page
+              </summary>
+              <Toc headings={toc} />
+            </details>
+          )
+        }
+
+        {d.ctf && <div class="ctf-card"><Challenge {...d.ctf} /></div>}
+
+        <div class="prose">
+          <slot />
+        </div>
+
+        <footer class="post-end" data-pagefind-ignore>
+          {
+            d.tags.length > 0 && (
+              <div class="end-tags">
+                {d.tags.map((t) => (
+                  <a class="tag" href={`/tags/${slugify(t)}/`}>
+                    {t}
+                  </a>
+                ))}
+              </div>
+            )
+          }
+
+          <div class="end-share">
+            <span class="eyebrow">Share</span>
+            <a class="btn btn-sm" href={xShare} target="_blank" rel="noopener noreferrer"><Icon name="x" size={13} /> Post</a>
+            <button type="button" class="btn btn-sm" data-copy={url}>
+              <Icon name="link" size={14} class="i-copy" /><Icon name="check" size={14} class="i-check" />
+              <span class="copy-label" data-done="Copied"><span>Copy link</span></span>
+            </button>
+            <a class="btn btn-sm end-fix" href={issue} target="_blank" rel="noopener noreferrer"><Icon name="bug" size={14} /> Report a mistake</a>
+          </div>
+
+          {
+            inPaths.map(({ path, index, prev, next }) => (
+              <nav class="pathbox" aria-label={`Learning path: ${path.entry.data.title}`} data-progress-keys={path.steps.map((s) => s.key).join('|')}>
+                <div class="pb-top">
+                  <p class="eyebrow">
+                    <Icon name="route" size={13} /> Path / <a href={path.url}>{path.entry.data.title}</a>
+                  </p>
+                  <span class="pb-pos mono">
+                    step {index + 1} of {path.steps.length}
+                  </span>
+                </div>
+                <span class="pbar">
+                  <span />
+                </span>
+                <div class="pb-row">
+                  <label class="done-toggle">
+                    <input type="checkbox" data-done={`post:${post.id}`} /> <span>Mark as done</span>
+                  </label>
+                  <span class="pb-label mono" data-progress-label />
+                </div>
+                <div class="pb-nav">
+                  {prev ? (
+                    <a class="pb-link" href={prev.url}>
+                      <span class="eyebrow">
+                        <Icon name="arrow-left" size={12} /> Previous step
+                      </span>
+                      <span>{prev.title}</span>
+                    </a>
+                  ) : (
+                    <span />
+                  )}
+                  {next ? (
+                    <a class="pb-link next" href={next.url} {...(next.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+                      <span class="eyebrow">
+                        Next step <Icon name={next.external ? 'external' : 'arrow-right'} size={12} />
+                      </span>
+                      <span>{next.title}</span>
+                    </a>
+                  ) : (
+                    <a class="pb-link next" href={path.url}>
+                      <span class="eyebrow">
+                        Last step <Icon name="arrow-right" size={12} />
+                      </span>
+                      <span>Back to the path</span>
+                    </a>
+                  )}
+                </div>
+              </nav>
+            ))
+          }
+
+          {
+            series.length > 1 && (
+              <nav class="series" aria-label={`Series: ${d.series}`}>
+                <p class="eyebrow">
+                  Series / <a href={`/series/${slugify(d.series!)}/`}>{d.series}</a>
+                </p>
+                <ol>
+                  {series.map((p) => (
+                    <li class:list={{ current: p.id === post.id }}>
+                      <span class="mono">{String(p.data.seriesPart ?? 1).padStart(2, '0')}</span>
+                      {p.id === post.id ? <span>{p.data.title}</span> : <a href={postUrl(p)}>{p.data.title}</a>}
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            )
+          }
+
+          {
+            (older || newer) && (
+              <nav class="pn" aria-label="More writeups">
+                {older ? (
+                  <a class="pn-link" href={postUrl(older)}>
+                    <span class="eyebrow">
+                      <Icon name="arrow-left" size={13} /> Older
+                    </span>
+                    <span class="pn-title">{older.data.title}</span>
+                  </a>
+                ) : (
+                  <span />
+                )}
+                {newer && (
+                  <a class="pn-link next" href={postUrl(newer)}>
+                    <span class="eyebrow">
+                      Newer <Icon name="arrow-right" size={13} />
+                    </span>
+                    <span class="pn-title">{newer.data.title}</span>
+                  </a>
+                )}
+              </nav>
+            )
+          }
+          {
+            backlinks.length > 0 && (
+              <nav class="backlinks" aria-label="Referenced by">
+                <p class="eyebrow">Referenced by</p>
+                <ul>
+                  {backlinks.map((p) => (
+                    <li>
+                      <a href={postUrl(p)}>
+                        <Icon name="link" size={14} /> {p.data.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )
+          }
+        </footer>
+      </div>
+
+      {
+        showToc && (
+          <aside class="post-aside" data-pagefind-ignore>
+            <div class="aside-sticky">
+              <p class="eyebrow">On this page</p>
+              <Toc headings={toc} spy />
+              <a href="#main" class="to-top">
+                <Icon name="arrow-up" size={14} /> Back to top
+              </a>
+            </div>
+          </aside>
+        )
+      }
+    </div>
+  </article>
+
+  {
+    related.length > 0 && (
+      <section class="wrap related" data-pagefind-ignore>
+        <div class="section-head">
+          <h2 class="section-title">Keep reading</h2>
+          <a class="section-link" href={`/categories/${cat.slug}/`}>
+            More {cat.name} <Icon name="arrow-right" size={14} />
+          </a>
+        </div>
+        <div class="grid-cards">
+          {related.map((p) => (
+            <PostCard post={p} />
+          ))}
+        </div>
+      </section>
+    )
+  }
+</Base>
+
+<script>
+  import '../scripts/progress.ts';
+</script>
+
+<style>
+  .pathbox {
+    display: grid;
+    gap: 0.8rem;
+    padding: 1.1rem 1.25rem 1.2rem;
+    border: 1px solid color-mix(in oklab, var(--accent) 30%, var(--border));
+    border-radius: var(--radius-l);
+    background:
+      radial-gradient(320px 160px at 100% 0%, color-mix(in oklab, var(--accent) 8%, transparent), transparent 70%),
+      var(--surface);
+  }
+  .pb-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+  }
+  .pb-top .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+  }
+  .pb-top .eyebrow a {
+    color: var(--accent);
+  }
+  .pb-pos,
+  .pb-label {
+    font-size: 0.72rem;
+    color: var(--faint);
+  }
+  .pb-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .pb-nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8rem;
+    padding-top: 0.2rem;
+  }
+  .pb-link {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .pb-link .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .pb-link:hover span:last-child {
+    color: var(--accent);
+  }
+  .pb-link.next {
+    text-align: right;
+    justify-items: end;
+  }
+  @media (max-width: 560px) {
+    .pb-nav {
+      grid-template-columns: 1fr;
+    }
+    .pb-link.next {
+      text-align: left;
+      justify-items: start;
+    }
+  }
+  .ctf-card {
+    margin-bottom: 2rem;
+  }
+  .backlinks ul {
+    list-style: none;
+    margin: 0.6rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+  }
+  .backlinks a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text-body);
+    font-size: 0.92rem;
+  }
+  .backlinks a:hover {
+    color: var(--accent);
+  }
+  .backlinks :global(svg) {
+    color: var(--faint);
+  }
+  .progress {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 2px;
+    z-index: 60;
+    pointer-events: none;
+  }
+  .progress span {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, var(--cat), var(--accent));
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+  }
+  .post {
+    --cat-fallback: var(--accent);
+  }
+  .progress span {
+    background: var(--accent);
+  }
+
+  .post-head {
+    padding-top: clamp(2.5rem, 6vw, 4.5rem);
+    max-width: 980px;
+    margin-inline: auto;
+    text-align: center;
+  }
+  .crumbs {
+    display: inline-flex;
+    gap: 0.5rem;
+    font-size: 0.78rem;
+    color: var(--faint);
+    margin-bottom: 1.25rem;
+  }
+  .crumbs a {
+    color: var(--muted);
+  }
+  .crumbs a:hover {
+    color: var(--accent);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+  .post-title {
+    margin-top: 1.25rem;
+    font-size: clamp(2.1rem, 5.2vw, 3.7rem);
+    font-weight: 680;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+  }
+  .post-lead {
+    max-width: 62ch;
+    margin: 1.2rem auto 0;
+    font-size: clamp(1.05rem, 1.6vw, 1.22rem);
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .post-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0.6rem 1.4rem;
+    margin-top: 1.6rem;
+    font: 0.8rem var(--font-mono);
+    color: var(--muted);
+  }
+  .post-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .byline {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .post-cover {
+    margin-top: clamp(2rem, 4vw, 3rem);
+  }
+  .cover {
+    margin: 0;
+    border-radius: var(--radius-l);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .cover :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .cover figcaption {
+    padding: 0.6rem 1rem;
+    font-size: 0.78rem;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+  }
+  .cover-art {
+    aspect-ratio: 4 / 1;
+  }
+  @media (max-width: 700px) {
+    .cover-art {
+      aspect-ratio: 2.4 / 1;
+    }
+  }
+
+  .post-grid {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) 230px;
+    justify-content: center;
+    gap: clamp(2rem, 5vw, 4.5rem);
+    margin-top: clamp(2.5rem, 5vw, 3.5rem);
+  }
+  .post-grid.no-toc {
+    grid-template-columns: minmax(0, var(--measure));
+  }
+  .post-main {
+    min-width: 0;
+  }
+  .post-aside {
+    position: relative;
+  }
+  .aside-sticky {
+    position: sticky;
+    top: calc(var(--header-h) + 2rem);
+    max-height: calc(100dvh - var(--header-h) - 4rem);
+    overflow-y: auto;
+    padding-bottom: 1rem;
+  }
+  .aside-sticky .eyebrow {
+    margin-bottom: 0.9rem;
+  }
+  .to-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 1.4rem;
+    font: 0.78rem var(--font-mono);
+    color: var(--muted);
+  }
+  .to-top:hover {
+    color: var(--accent);
+  }
+  .toc-mobile {
+    display: none;
+    margin-bottom: 2rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    padding: 0.85rem 1rem;
+  }
+  .toc-mobile summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    font: 600 0.85rem var(--font-mono);
+    color: var(--text);
+    list-style: none;
+  }
+  .toc-mobile summary::-webkit-details-marker {
+    display: none;
+  }
+  .toc-mobile[open] summary {
+    margin-bottom: 0.8rem;
+  }
+  @media (max-width: 1080px) {
+    .post-grid {
+      grid-template-columns: minmax(0, var(--measure));
+    }
+    .post-aside {
+      display: none;
+    }
+    .toc-mobile {
+      display: block;
+    }
+  }
+
+  .post-end {
+    margin-top: 3.5rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+  }
+  .end-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+  .end-share {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .end-share .eyebrow {
+    margin-right: 0.5rem;
+  }
+  .end-fix {
+    margin-left: auto;
+  }
+  .series {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    padding: 1.1rem 1.25rem;
+  }
+  .series .eyebrow a {
+    color: var(--accent);
+  }
+  .series ol {
+    list-style: none;
+    margin: 0.8rem 0 0;
+    padding: 0;
+  }
+  .series li {
+    display: flex;
+    gap: 0.9rem;
+    padding: 0.5rem 0;
+    border-top: 1px dashed var(--border);
+    color: var(--muted);
+  }
+  .series li .mono {
+    color: var(--faint);
+    font-size: 0.8rem;
+    padding-top: 0.15rem;
+  }
+  .series li a:hover {
+    color: var(--accent);
+  }
+  .series li.current {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .series li.current .mono {
+    color: var(--accent);
+  }
+  .pn {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+  .pn-link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    transition: border-color 0.2s var(--ease);
+  }
+  .pn-link:hover {
+    border-color: color-mix(in oklab, var(--accent) 50%, var(--border));
+  }
+  .pn-link .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .pn-link.next {
+    text-align: right;
+    align-items: flex-end;
+    grid-column: 2;
+  }
+  .pn-title {
+    font-family: var(--font-display);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  @media (max-width: 640px) {
+    .pn {
+      grid-template-columns: 1fr;
+    }
+    .pn-link.next {
+      grid-column: 1;
+    }
+    .end-fix {
+      margin-left: 0;
+    }
+    .hide-sm {
+      display: none !important;
+    }
+  }
+  .related {
+    margin-top: 4.5rem;
+  }
+</style>
+
+<script>
+  // Reading progress
+  const bar = document.querySelector<HTMLElement>('[data-progress]');
+  const body = document.querySelector<HTMLElement>('.prose');
+  if (bar && body) {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const r = body.getBoundingClientRect();
+      const total = r.height - innerHeight * 0.6;
+      const p = total > 0 ? Math.min(1, Math.max(0, -r.top / total)) : 1;
+      bar.style.transform = `scaleX(${p})`;
+    };
+    addEventListener('scroll', () => (raf ||= requestAnimationFrame(update)), { passive: true });
+    addEventListener('resize', update);
+    update();
+  }
+
+  // TOC scroll spy
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc-spy [data-toc-link]')];
+  if (links.length) {
+    const heads = links
+      .map((a) => document.getElementById(a.dataset.tocLink!))
+      .filter((h): h is HTMLElement => !!h);
+    let raf = 0;
+    const spy = () => {
+      raf = 0;
+      const line = 140;
+      let current = heads[0]?.id;
+      for (const h of heads) {
+        if (h.getBoundingClientRect().top - line <= 0) current = h.id;
+        else break;
+      }
+      links.forEach((a) => a.setAttribute('aria-current', String(a.dataset.tocLink === current)));
+    };
+    addEventListener('scroll', () => (raf ||= requestAnimationFrame(spy)), { passive: true });
+    spy();
+  }
+</script>

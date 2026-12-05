@@ -1,0 +1,121 @@
+---
+import Logo from './Logo.astro';
+import Icon from './Icon.astro';
+import { SITE } from '../site.config';
+import { getPages } from '../lib/posts';
+const extra = (await getPages()).map((p) => ({ href: `/${p.id}/`, label: p.data.title })).sort((a, b) => a.label.localeCompare(b.label));
+const year = new Date().getUTCFullYear();
+---
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="f-brand">
+      <a href="/" class="f-logo" aria-label="Home"><Logo size={26} /><span class="mono">0xH0k4</span></a>
+      <p>{SITE.tagline} Writeups on how things really work, and what happens when you poke them.</p>
+      <div class="f-social">
+        <a class="icon-btn" href={SITE.links.x} target="_blank" rel="noopener noreferrer me" aria-label="X"><Icon name="x" size={14} /></a>
+        <a class="icon-btn" href={SITE.links.github} target="_blank" rel="noopener noreferrer me" aria-label="GitHub"><Icon name="github" size={16} /></a>
+        <a class="icon-btn" href="/rss.xml" aria-label="RSS feed"><Icon name="rss" size={16} /></a>
+      </div>
+    </div>
+    <nav class="f-col" aria-label="Site">
+      <p class="eyebrow">Read</p>
+      <a href="/posts/">All writeups</a>
+      <a href="/paths/">Learning paths</a>
+      <a href="/cheatsheets/">Cheatsheets</a>
+      <a href="/ctf/">CTF writeups</a>
+      <a href="/categories/">Topics</a>
+      <a href="/archive/">Archive</a>
+      <a href="/glossary/">Glossary</a>
+      <a href="/rss.xml">RSS feed</a>
+    </nav>
+    <nav class="f-col" aria-label="About">
+      <p class="eyebrow">Site</p>
+      <a href="/about/">About</a>
+      <a href="/projects/">Projects</a>
+      {extra.map((e) => <a href={e.href}>{e.label}</a>)}
+      <a href={SITE.repo} target="_blank" rel="noopener noreferrer">Source</a>
+      <a href="/sitemap-index.xml">Sitemap</a>
+    </nav>
+  </div>
+  <div class="wrap f-bottom">
+    <span>&copy; {year} H0k4. Research and education only. Own lab, own tests. Text <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer license">CC BY-NC 4.0</a>, code MIT.</span>
+    <span class="mono">no trackers / no cookies / built from scratch</span>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    margin-top: clamp(3rem, 8vw, 6rem);
+    border-top: 1px solid var(--border);
+    background: linear-gradient(var(--bg-2), var(--bg));
+  }
+  .footer-grid {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr 1fr;
+    gap: 2.5rem;
+    padding: 3rem 0 2.5rem;
+  }
+  .f-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .f-brand p {
+    color: var(--muted);
+    max-width: 38ch;
+    margin: 0.9rem 0 1rem;
+    font-size: 0.92rem;
+  }
+  .f-social {
+    display: flex;
+    gap: 0.25rem;
+    margin-left: -0.5rem;
+  }
+  .f-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    font-size: 0.92rem;
+  }
+  .f-col .eyebrow {
+    margin-bottom: 0.35rem;
+  }
+  .f-col a {
+    color: var(--muted);
+    width: fit-content;
+    transition: color 0.2s var(--ease);
+  }
+  .f-col a:hover {
+    color: var(--accent);
+  }
+  .f-bottom {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 1.25rem 0 2rem;
+    border-top: 1px solid var(--border);
+    color: var(--faint);
+    font-size: 0.8rem;
+  }
+  @media (max-width: 720px) {
+    .footer-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .f-brand {
+      grid-column: 1 / -1;
+    }
+  }
+  .f-bottom a {
+    color: var(--muted);
+    text-decoration: underline;
+    text-decoration-color: var(--border-2);
+    text-underline-offset: 3px;
+  }
+  .f-bottom a:hover {
+    color: var(--accent);
+  }
+</style>

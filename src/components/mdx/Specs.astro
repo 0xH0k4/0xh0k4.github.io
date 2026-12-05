@@ -1,0 +1,69 @@
+---
+// Key/value box, e.g. lab setup or target info.
+// <Specs title="Lab setup" items={[['OS', 'Windows 11 24H2 VM'], ['Debugger', 'x64dbg']]} />
+import Icon from '../Icon.astro';
+interface Props {
+  title?: string;
+  items: [string, string][] | Record<string, string>;
+  icon?: string;
+}
+const { title = 'Lab setup', items, icon = 'cpu' } = Astro.props;
+const rows = Array.isArray(items) ? items : Object.entries(items);
+---
+
+<section class="specs" aria-label={title}>
+  <p class="sp-title"><Icon name={icon} size={16} /> {title}</p>
+  <dl>
+    {
+      rows.map(([k, v]) => (
+        <div>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))
+    }
+  </dl>
+</section>
+
+<style>
+  .specs {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    padding: 1rem 1.2rem 1.1rem;
+  }
+  .sp-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.85rem !important;
+    font: 650 0.72rem var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  dl {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 0.25rem 1.5rem;
+  }
+  dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px dashed var(--border);
+  }
+  dt {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.86rem;
+  }
+  dd {
+    margin: 0;
+    color: var(--text);
+    font: 0.84rem var(--font-mono);
+    text-align: right;
+  }
+</style>

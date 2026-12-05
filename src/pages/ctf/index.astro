@@ -1,0 +1,227 @@
+---
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import { getPosts, postUrl, formatDate } from '../../lib/posts';
+import { CTF_KINDS, kindStyle, type CtfKind } from '../../data/ctf';
+
+const posts = (await getPosts()).filter((p) => p.data.ctf);
+const kinds = (Object.keys(CTF_KINDS) as CtfKind[])
+  .map((k) => ({ k, n: posts.filter((p) => p.data.ctf!.kind === k).length }))
+  .filter((x) => x.n > 0);
+const events = [...new Set(posts.map((p) => p.data.ctf!.event))];
+const groups = events.map((e) => ({ event: e, posts: posts.filter((p) => p.data.ctf!.event === e) }));
+---
+
+<Base title="CTF writeups" description="Writeups of CTF challenges: reversing, pwn, web, crypto, forensics and more.">
+  <header class="wrap page-head">
+    <p class="eyebrow">/ctf</p>
+    <h1>CTF writeups</h1>
+    <p>Challenges solved, grouped by event. Flags are hidden until you ask for them.</p>
+  </header>
+  <section class="wrap">
+    {
+      kinds.length > 1 && (
+        <div class="filters" role="toolbar" aria-label="Filter by category">
+          <button type="button" class="chip chip-plain f-btn" aria-pressed="true" data-kind="">
+            All <span class="n">{posts.length}</span>
+          </button>
+          {kinds.map(({ k, n }) => (
+            <button type="button" class="chip f-btn cat" style={kindStyle(k)} aria-pressed="false" data-kind={k}>
+              {CTF_KINDS[k].label} <span class="n">{n}</span>
+            </button>
+          ))}
+        </div>
+      )
+    }
+    {
+      groups.length ? (
+        groups.map((g) => (
+          <div class="event" data-event>
+            <h2 class="ev-name">
+              <Icon name="flag" size={18} /> {g.event}
+              <span class="mono">{g.posts.length}</span>
+            </h2>
+            <ul class="rows">
+              {g.posts.map((p) => {
+                const c = p.data.ctf!;
+                return (
+                  <li class="cat" style={kindStyle(c.kind)} data-kind={c.kind}>
+                    <a href={postUrl(p)}>
+                      <span class="kind mono">{CTF_KINDS[c.kind].label}</span>
+                      <span class="body">
+                        <span class="name mono">{c.challenge}</span>
+                        <span class="title">{p.data.title}</span>
+                      </span>
+                      <span class="stats mono">
+                        {c.points !== undefined && <span>{c.points} pts</span>}
+                        {c.difficulty && <span class:list={['diff', c.difficulty]}>{c.difficulty}</span>}
+                        {p.data.draft && <span class="draft">draft</span>}
+                      </span>
+                      <time class="mono" datetime={p.data.date.toISOString()}>
+                        {formatDate(p.data.date)}
+                      </time>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))
+      ) : (
+        <div class="empty">
+          <strong>No CTF writeups yet.</strong>
+          Add <code>ctf:</code> to a post's frontmatter and it shows up here.
+        </div>
+      )
+    }
+  </section>
+</Base>
+
+<style>
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 2rem;
+  }
+  .f-btn {
+    cursor: pointer;
+    height: 32px;
+    padding: 0 0.8rem;
+    font-size: 0.7rem;
+  }
+  .f-btn[aria-pressed='false'] {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--muted);
+  }
+  .n {
+    opacity: 0.6;
+  }
+  .event {
+    max-width: 980px;
+  }
+  .event + .event {
+    margin-top: 2.5rem;
+  }
+  .ev-name {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 1.3rem;
+    padding-bottom: 0.7rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .ev-name :global(svg) {
+    color: var(--accent);
+  }
+  .ev-name span {
+    font-size: 0.78rem;
+    font-weight: 400;
+    color: var(--faint);
+  }
+  .rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .rows a {
+    display: grid;
+    grid-template-columns: 10ch minmax(0, 1fr) auto auto;
+    gap: 1.25rem;
+    align-items: center;
+    padding: 0.95rem 0.5rem;
+    border-bottom: 1px dashed var(--border);
+    transition: background 0.15s var(--ease);
+  }
+  .rows a:hover {
+    background: var(--surface);
+  }
+  .kind {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--cat);
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+  .name {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .rows a:hover .name {
+    color: var(--cat);
+  }
+  .title {
+    font-size: 0.86rem;
+    color: var(--muted);
+  }
+  .stats {
+    display: flex;
+    gap: 0.5rem;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .diff,
+  .draft {
+    padding: 0.1rem 0.45rem;
+    border: 1px solid var(--border-2);
+    border-radius: 999px;
+    font-size: 0.64rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .diff.easy {
+    color: oklch(var(--cat-l) var(--cat-c) 150);
+  }
+  .diff.medium {
+    color: oklch(var(--cat-l) var(--cat-c) 75);
+  }
+  .diff.hard,
+  .diff.insane {
+    color: oklch(var(--cat-l) var(--cat-c) 25);
+  }
+  .draft {
+    color: var(--warn, oklch(var(--cat-l) var(--cat-c) 75));
+  }
+  time {
+    font-size: 0.74rem;
+    color: var(--faint);
+  }
+  @media (max-width: 700px) {
+    .rows a {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.4rem 1rem;
+    }
+    .kind {
+      grid-column: 1 / -1;
+    }
+    time {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('button[data-kind]')];
+  const rows = [...document.querySelectorAll<HTMLElement>('li[data-kind]')];
+  const events = [...document.querySelectorAll<HTMLElement>('[data-event]')];
+  const apply = (k: string) => {
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === k)));
+    rows.forEach((r) => (r.hidden = !!k && r.dataset.kind !== k));
+    events.forEach((e) => (e.hidden = ![...e.querySelectorAll<HTMLElement>('li[data-kind]')].some((r) => !r.hidden)));
+    const url = new URL(location.href);
+    if (k) url.searchParams.set('kind', k);
+    else url.searchParams.delete('kind');
+    history.replaceState(null, '', url);
+  };
+  buttons.forEach((b) => b.addEventListener('click', () => apply(b.dataset.kind ?? '')));
+  const initial = new URL(location.href).searchParams.get('kind');
+  if (initial && buttons.some((b) => b.dataset.kind === initial)) apply(initial);
+</script>

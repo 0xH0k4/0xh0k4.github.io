@@ -1,0 +1,75 @@
+---
+// Link that opens the content in an outside tool, prefilled.
+//   <OpenIn tool="cyberchef" recipe="From_Hex('Space')XOR({'option':'Hex','string':'42'},'Standard',false)" input="24 2e 23 25" />
+//   <OpenIn tool="godbolt" lang="c" compiler="cg142" options="-O2" code={`int f(int x) { return x * 9; }`} />
+//   <OpenIn tool="explainshell" cmd="tar -xzvf archive.tgz -C /tmp" />
+import Icon from '../Icon.astro';
+
+interface Props {
+  tool: 'cyberchef' | 'godbolt' | 'explainshell';
+  label?: string;
+  recipe?: string;
+  input?: string;
+  code?: string;
+  lang?: string;
+  compiler?: string;
+  options?: string;
+  cmd?: string;
+}
+const p = Astro.props;
+const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
+const b64url = (s: string) => b64(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+let href: string;
+let name: string;
+if (p.tool === 'cyberchef') {
+  name = 'CyberChef';
+  const parts = [];
+  if (p.recipe) parts.push(`recipe=${encodeURIComponent(p.recipe)}`);
+  if (p.input) parts.push(`input=${encodeURIComponent(b64(p.input).replace(/=+$/, ''))}`);
+  href = `https://gchq.github.io/CyberChef/#${parts.join('&')}`;
+} else if (p.tool === 'godbolt') {
+  name = 'Compiler Explorer';
+  const session: Record<string, unknown> = { id: 1, language: p.lang ?? 'c', source: (p.code ?? '').replace(/^\n/, '') };
+  if (p.compiler) session.compilers = [{ id: p.compiler, options: p.options ?? '' }];
+  href = `https://godbolt.org/clientstate/${b64url(JSON.stringify({ sessions: [session] }))}`;
+} else if (p.tool === 'explainshell') {
+  name = 'explainshell';
+  href = `https://explainshell.com/explain?cmd=${encodeURIComponent(p.cmd ?? '')}`;
+} else {
+  throw new Error(`OpenIn: unknown tool "${(p as { tool: string }).tool}"`);
+}
+---
+
+<a class="openin" href={href} target="_blank" rel="noopener noreferrer">
+  <Icon name="external" size={14} />
+  <span>{p.label ?? `Open in ${name}`}</span>
+</a>
+
+<style>
+  .openin {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--border-2);
+    border-radius: 999px;
+    background: var(--surface);
+    font: 600 0.78rem var(--font-mono);
+    color: var(--text) !important;
+    text-decoration: none !important;
+    transition:
+      border-color 0.2s var(--ease),
+      color 0.2s var(--ease);
+  }
+  .openin::after {
+    content: none !important;
+  }
+  .openin:hover {
+    border-color: var(--accent);
+    color: var(--accent) !important;
+  }
+  .openin :global(svg) {
+    color: var(--accent);
+  }
+</style>

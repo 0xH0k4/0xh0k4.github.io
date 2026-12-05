@@ -1,0 +1,448 @@
+---
+// Command-palette search. Index is built by Pagefind after `astro build` (static, no server, no third party).
+import Icon from './Icon.astro';
+import { getPosts, postUrl } from '../lib/posts';
+import { getCategory } from '../data/categories';
+
+const recent = (await getPosts()).slice(0, 5).map((p) => ({
+  title: p.data.title,
+  url: postUrl(p),
+  cat: getCategory(p.data.category).name,
+}));
+const jump = [
+  { title: 'All writeups', url: '/posts/', cat: 'Page' },
+  { title: 'Learning paths', url: '/paths/', cat: 'Page' },
+  { title: 'Cheatsheets', url: '/cheatsheets/', cat: 'Page' },
+  { title: 'CTF writeups', url: '/ctf/', cat: 'Page' },
+  { title: 'Topics', url: '/categories/', cat: 'Page' },
+  { title: 'Glossary', url: '/glossary/', cat: 'Page' },
+  { title: 'Archive', url: '/archive/', cat: 'Page' },
+];
+---
+
+<dialog class="search" id="search-dialog" aria-label="Search">
+  <div class="s-box">
+    <div class="s-row">
+      <Icon name="search" size={18} />
+      <input
+        id="search-input"
+        type="search"
+        placeholder="Search writeups, tags, techniques..."
+        autocomplete="off"
+        spellcheck="false"
+        aria-controls="search-results"
+        aria-autocomplete="list"
+      />
+      <button class="s-esc" type="button" data-search-close aria-label="Close search"><kbd>Esc</kbd></button>
+    </div>
+    <div class="s-filters" role="group" aria-label="Show only" data-search-filters>
+      {
+        [
+          ['', 'All'],
+          ['Writeup', 'Writeups'],
+          ['CTF', 'CTF'],
+          ['Cheatsheet', 'Cheatsheets'],
+          ['Path', 'Paths'],
+        ].map(([v, label]) => (
+          <button type="button" class="s-chip" data-type={v} aria-pressed={v === '' ? 'true' : 'false'}>
+            {label}
+            <span class="s-count mono" />
+          </button>
+        ))
+      }
+    </div>
+    <div class="s-body">
+      <ul id="search-results" class="s-results" role="listbox" aria-label="Results"></ul>
+      <div class="s-default" data-search-default>
+        {
+          recent.length > 0 && (
+            <>
+              <p class="eyebrow s-label">Recent</p>
+              <ul class="s-results">
+                {recent.map((r) => (
+                  <li>
+                    <a href={r.url} class="s-item">
+                      <Icon name="file" size={16} />
+                      <span class="s-title">{r.title}</span>
+                      <span class="s-cat">{r.cat}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )
+        }
+        <p class="eyebrow s-label">Jump to</p>
+        <ul class="s-results">
+          {
+            jump.map((r) => (
+              <li>
+                <a href={r.url} class="s-item">
+                  <Icon name="arrow-right" size={16} />
+                  <span class="s-title">{r.title}</span>
+                  <span class="s-cat">{r.cat}</span>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+      <p class="s-status" data-search-status aria-live="polite"></p>
+    </div>
+    <div class="s-foot">
+      <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> move</span>
+      <span><kbd>&crarr;</kbd> open</span>
+      <span class="s-brand">static index, runs in your browser</span>
+    </div>
+  </div>
+</dialog>
+
+<style>
+  .search {
+    width: min(680px, calc(100vw - 2rem));
+    max-height: min(620px, calc(100dvh - 6rem));
+    margin: 9vh auto auto;
+    padding: 0;
+    border: 1px solid var(--border-2);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-lg), 0 0 0 1px rgb(0 0 0 / 0.2);
+    overflow: hidden;
+  }
+  .search::backdrop {
+    background: rgb(4 5 6 / 0.6);
+    backdrop-filter: blur(4px);
+  }
+  .search[open] {
+    animation: pop 0.18s var(--ease);
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.985);
+    }
+  }
+  .s-box {
+    display: flex;
+    flex-direction: column;
+    max-height: inherit;
+  }
+  .s-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0 1rem 0 1.15rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+  }
+  #search-input {
+    flex: 1;
+    height: 58px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font: 1.02rem var(--font-sans);
+  }
+  #search-input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .s-esc {
+    border: 0;
+    background: none;
+    cursor: pointer;
+    padding: 0;
+  }
+  .s-filters {
+    display: flex;
+    gap: 0.35rem;
+    padding: 0.55rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .s-chip {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    font: 0.76rem var(--font-sans);
+    cursor: pointer;
+  }
+  .s-chip:hover {
+    color: var(--text);
+    border-color: var(--border-2);
+  }
+  .s-chip[aria-pressed='true'] {
+    color: var(--text);
+    border-color: color-mix(in oklab, var(--accent) 55%, var(--border));
+    background: color-mix(in oklab, var(--accent-fill) 12%, transparent);
+  }
+  .s-count {
+    font-size: 0.64rem;
+    color: var(--faint);
+  }
+  .s-count:empty {
+    display: none;
+  }
+  .s-results :global(.s-type) {
+    margin-right: 0.45rem;
+    padding: 0.08rem 0.4rem;
+    border-radius: 5px;
+    font-weight: 700;
+    color: var(--tt, var(--muted));
+    background: color-mix(in oklab, var(--tt, var(--muted)) 14%, transparent);
+  }
+  .s-body {
+    overflow-y: auto;
+    padding: 0.5rem;
+  }
+  .s-label {
+    padding: 0.8rem 0.75rem 0.4rem;
+  }
+  .s-results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .s-results :global(.s-item) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 0.75rem;
+    border-radius: 10px;
+    color: var(--text);
+    border: 1px solid transparent;
+  }
+  .s-results :global(.s-item svg) {
+    color: var(--faint);
+  }
+  .s-results :global(.s-item:hover),
+  .s-results :global(.s-item[aria-selected='true']) {
+    background: var(--surface-2);
+    border-color: var(--border);
+  }
+  .s-results :global(.s-item[aria-selected='true'] svg) {
+    color: var(--accent);
+  }
+  .s-results :global(.s-title) {
+    font-weight: 550;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .s-results :global(.s-cat) {
+    font: 0.68rem var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .s-results :global(.s-excerpt) {
+    grid-column: 2 / -1;
+    font-size: 0.86rem;
+    line-height: 1.5;
+    color: var(--muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .s-results :global(mark) {
+    background: color-mix(in oklab, var(--accent-fill) 30%, transparent);
+    color: var(--text);
+    border-radius: 3px;
+    padding: 0 2px;
+  }
+  .s-status {
+    margin: 0;
+    padding: 1.25rem 0.75rem;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .s-status:empty {
+    display: none;
+  }
+  .s-foot {
+    display: flex;
+    gap: 1.1rem;
+    align-items: center;
+    padding: 0.7rem 1.1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.75rem;
+    color: var(--muted);
+    background: var(--surface-2);
+  }
+  .s-foot kbd {
+    margin-right: 0.2rem;
+  }
+  .s-brand {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    color: var(--faint);
+  }
+  @media (max-width: 560px) {
+    .s-brand {
+      display: none;
+    }
+    .search {
+      margin-top: 1rem;
+    }
+  }
+</style>
+
+<script>
+  type PFResult = { url: string; excerpt: string; meta: Record<string, string>; filters?: Record<string, string[]> };
+  type Counts = Record<string, Record<string, number>>;
+  type PFResponse = { results: { data: () => Promise<PFResult> }[]; filters?: Counts; totalFilters?: Counts };
+  type PF = {
+    debouncedSearch: (q: string, opts?: object, ms?: number) => Promise<PFResponse | null>;
+    init?: () => Promise<void>;
+  };
+
+  const dialog = document.getElementById('search-dialog') as HTMLDialogElement;
+  const input = document.getElementById('search-input') as HTMLInputElement;
+  const list = document.getElementById('search-results') as HTMLUListElement;
+  const defaults = dialog.querySelector<HTMLElement>('[data-search-default]')!;
+  const status = dialog.querySelector<HTMLElement>('[data-search-status]')!;
+
+  const chips = [...dialog.querySelectorAll<HTMLButtonElement>('.s-chip')];
+  let type = '';
+  // One icon and color per result type.
+  const ICON: Record<string, string> = {
+    Writeup: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+    CTF: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+    Cheatsheet: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/>',
+    Path: '<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.5"/>',
+  };
+  const TONE: Record<string, string> = {
+    Writeup: 'var(--accent)',
+    CTF: 'oklch(var(--cat-l) var(--cat-c) 25)',
+    Cheatsheet: 'oklch(var(--cat-l) var(--cat-c) 205)',
+    Path: 'oklch(var(--cat-l) var(--cat-c) 290)',
+  };
+
+  let pagefind: PF | null = null;
+  let loadFailed = false;
+
+  async function loadPagefind() {
+    if (pagefind || loadFailed) return pagefind;
+    try {
+      const url = '/pagefind/pagefind.js';
+      pagefind = (await import(/* @vite-ignore */ url)) as PF;
+      await pagefind.init?.();
+    } catch {
+      loadFailed = true;
+    }
+    return pagefind;
+  }
+
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+  function items() {
+    const scope = input.value.trim() ? list : defaults;
+    return [...scope.querySelectorAll<HTMLAnchorElement>('.s-item')];
+  }
+  function select(i: number) {
+    const all = items();
+    all.forEach((a, j) => a.setAttribute('aria-selected', String(i === j)));
+    all[i]?.scrollIntoView({ block: 'nearest' });
+  }
+  function current() {
+    return items().findIndex((a) => a.getAttribute('aria-selected') === 'true');
+  }
+
+  async function run() {
+    const q = input.value.trim();
+    defaults.hidden = !!q;
+    if (!q) {
+      list.innerHTML = '';
+      status.textContent = '';
+      select(-1);
+      return;
+    }
+    const pf = await loadPagefind();
+    if (!pf) {
+      status.textContent = 'Search works on the built site (npm run build, then npm run preview).';
+      return;
+    }
+    const wanted = type;
+    const res = await pf.debouncedSearch(q, wanted ? { filters: { type: wanted } } : {}, 120);
+    if (res === null) return; // superseded by a newer keystroke
+    const data = await Promise.all(res.results.slice(0, 10).map((r) => r.data()));
+    if (input.value.trim() !== q || type !== wanted) return;
+    // With a filter on, totalFilters has the per-type counts; with none, filters does.
+    const totals = (wanted ? res.totalFilters?.type : res.filters?.type) ?? {};
+    for (const c of chips) {
+      const n = c.dataset.type ? totals[c.dataset.type] : Object.values(totals).reduce((a, b) => a + b, 0);
+      c.querySelector('.s-count')!.textContent = n ? String(n) : '';
+    }
+    list.innerHTML = data
+      .map((d) => {
+        const t = d.filters?.type?.[0] ?? 'Writeup';
+        const topic = d.filters?.category?.[0];
+        return `<li><a class="s-item" href="${esc(d.url)}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[t] ?? ICON.Writeup}</svg>
+          <span class="s-title">${esc(d.meta.title ?? d.url)}</span>
+          <span class="s-cat"><span class="s-type" style="--tt:${TONE[t] ?? 'var(--muted)'}">${esc(t)}</span>${topic ? esc(topic) : ''}</span>
+          <span class="s-excerpt">${d.excerpt}</span></a></li>`;
+      })
+      .join('');
+    status.textContent = data.length ? '' : wanted ? `No ${wanted.toLowerCase()} results for "${q}".` : `No results for "${q}".`;
+    select(data.length ? 0 : -1);
+  }
+
+  function open() {
+    if (dialog.open) return;
+    dialog.showModal();
+    input.select();
+    loadPagefind();
+  }
+
+  document.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-search-open]')) open();
+    if ((e.target as HTMLElement).closest('[data-search-close]')) dialog.close();
+  });
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+  document.addEventListener('keydown', (e) => {
+    const typing = (e.target as HTMLElement).closest('input, textarea, [contenteditable]');
+    if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
+      e.preventDefault();
+      open();
+    }
+  });
+  input.addEventListener('input', run);
+  for (const c of chips) {
+    c.addEventListener('click', () => {
+      type = c.dataset.type ?? '';
+      chips.forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
+      input.focus();
+      run();
+    });
+  }
+  input.addEventListener('keydown', (e) => {
+    const n = items().length;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      select((current() + 1) % n);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      select((current() - 1 + n) % n);
+    } else if (e.key === 'Enter') {
+      const a = items()[current()];
+      if (a) {
+        e.preventDefault();
+        location.href = a.href;
+      }
+    }
+  });
+</script>

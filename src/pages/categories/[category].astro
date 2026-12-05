@@ -1,0 +1,70 @@
+---
+import SubNav from '../../components/SubNav.astro';
+import Base from '../../layouts/Base.astro';
+import PostCard from '../../components/PostCard.astro';
+import PosterArt from '../../components/PosterArt.astro';
+import Icon from '../../components/Icon.astro';
+import { getPosts } from '../../lib/posts';
+import { CATEGORIES, catStyle, type Category } from '../../data/categories';
+
+export async function getStaticPaths() {
+  return CATEGORIES.map((c) => ({ params: { category: c.slug }, props: { cat: c } }));
+}
+
+const { cat } = Astro.props as { cat: Category };
+const posts = (await getPosts()).filter((p) => p.data.category === cat.slug);
+---
+
+<Base title={cat.name} description={cat.blurb}>
+  <SubNav />
+  <header class="wrap page-head cat" style={catStyle(cat)}>
+    <div class="banner"><PosterArt seed={`topic-${cat.slug}`} category={cat.slug} variant="banner" /></div>
+    <p class="eyebrow"><a href="/categories/">/categories</a>/{cat.slug}</p>
+    <h1>{cat.name}</h1>
+    <p>{cat.blurb}</p>
+    <p class="meta mono">{posts.length} {posts.length === 1 ? 'writeup' : 'writeups'}</p>
+  </header>
+  <section class="wrap">
+    {
+      posts.length ? (
+        <div class="grid-cards">
+          {posts.map((p) => (
+            <PostCard post={p} heading="h2" />
+          ))}
+        </div>
+      ) : (
+        <div class="empty">
+          <strong>Nothing here yet.</strong>
+          <a class="accent back" href="/posts/">
+            Browse all writeups <Icon name="arrow-right" size={14} />
+          </a>
+        </div>
+      )
+    }
+  </section>
+</Base>
+
+<style>
+  .banner {
+    height: 140px;
+    border-radius: var(--radius-l);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    margin-bottom: 2rem;
+  }
+  .eyebrow a:hover {
+    color: var(--accent);
+  }
+  h1 {
+    color: var(--text);
+  }
+  .meta {
+    font-size: 0.8rem !important;
+    color: var(--cat) !important;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+</style>

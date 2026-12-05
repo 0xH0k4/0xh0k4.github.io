@@ -1,0 +1,109 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import * as mdx from '../../components/mdx';
+import { getCheatsheets, formatDate, type Cheatsheet } from '../../lib/posts';
+import { getCategory, catStyle } from '../../data/categories';
+import { SITE } from '../../site.config';
+
+export async function getStaticPaths() {
+  return (await getCheatsheets()).map((s) => ({ params: { slug: s.id }, props: { sheet: s } }));
+}
+const { sheet } = Astro.props as { sheet: Cheatsheet };
+const { Content } = await render(sheet);
+const d = sheet.data;
+const cat = getCategory(d.category);
+---
+
+<Base title={`${d.title} cheatsheet`} description={d.description} noindex={d.draft} image={`/og/cheatsheets/${sheet.id}.png`}>
+  <article class="sheet-page cat" style={catStyle(cat)} data-pagefind-body data-pagefind-filter="type:Cheatsheet">
+    <header class="wrap sp-head">
+      <nav class="crumbs mono" aria-label="Breadcrumb" data-pagefind-ignore>
+        <a href="/cheatsheets/">cheatsheets</a> / {sheet.id}
+      </nav>
+      <div class="chips" data-pagefind-ignore>
+        <a class="chip" href={`/categories/${cat.slug}/`} data-pagefind-filter="category"><span class="chip-dot"></span>{cat.name}</a>
+        <span class="chip chip-plain">{d.tool}</span>
+        {d.draft && <span class="chip chip-draft">Draft, not published</span>}
+      </div>
+      <h1 data-pagefind-meta="title">{d.title}</h1>
+      <p class="lead">{d.description}</p>
+      <p class="meta mono" data-pagefind-ignore>
+        <Icon name="calendar" size={14} /> updated <time datetime={d.updated.toISOString()}>{formatDate(d.updated, 'long')}</time>
+        <span class="sep">/</span>
+        <a href={`${SITE.repo}/issues/new?title=${encodeURIComponent(`Cheatsheet: ${d.title}`)}`} target="_blank" rel="noopener noreferrer">Suggest a command</a>
+      </p>
+    </header>
+    <div class="wrap">
+      <div class="prose sheet-body">
+        <Content components={{ ...mdx }} />
+      </div>
+    </div>
+  </article>
+</Base>
+
+<style>
+  .sp-head {
+    padding-top: clamp(2.5rem, 6vw, 4.5rem);
+    padding-bottom: 2rem;
+  }
+  .crumbs {
+    font-size: 0.76rem;
+    color: var(--faint);
+  }
+  .crumbs a:hover {
+    color: var(--accent);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1.1rem;
+  }
+  h1 {
+    margin-top: 1rem;
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+  }
+  .lead {
+    margin: 0.9rem 0 0;
+    max-width: 66ch;
+    font-size: 1.08rem;
+    color: var(--muted);
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 1.2rem 0 0;
+    font-size: 0.76rem;
+    color: var(--faint);
+  }
+  .meta a {
+    color: var(--muted);
+  }
+  .meta a:hover {
+    color: var(--accent);
+  }
+  .sep {
+    color: var(--border-2);
+  }
+  /* Command cards flow in a grid; text, headings and callouts span the full width. */
+  .sheet-body {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+    gap: 1rem;
+    align-items: start;
+  }
+  .sheet-body > :global(*) {
+    margin: 0 !important;
+    grid-column: 1 / -1;
+  }
+  .sheet-body > :global(.cmdt) {
+    grid-column: auto;
+  }
+  .sheet-body > :global(h2) {
+    margin-top: 1.5rem !important;
+  }
+</style>

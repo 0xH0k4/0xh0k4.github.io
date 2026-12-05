@@ -1,0 +1,138 @@
+---
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import { getRepos } from '../../lib/github';
+import { formatDate } from '../../lib/posts';
+import { SITE } from '../../site.config';
+
+const repos = await getRepos();
+const LANG_HUE: Record<string, number> = { C: 250, 'C++': 330, Rust: 40, Go: 200, Python: 230, PowerShell: 220, Assembly: 0, JavaScript: 90, TypeScript: 240, Shell: 140, YARA: 120, Astro: 20 };
+const langStyle = (l: string | null) => (l && LANG_HUE[l] !== undefined ? `--hue:${LANG_HUE[l]}` : '--hue:0;--chroma:0');
+---
+
+<Base title="Projects" description="Tools and code from the lab, on GitHub.">
+  <header class="wrap page-head">
+    <p class="eyebrow">/projects</p>
+    <h1>Projects</h1>
+    <p>Tools and code from the lab. Everything lives on <a class="accent" href={SITE.links.github} target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
+  </header>
+  <section class="wrap">
+    {
+      repos.length ? (
+        <div class="repos">
+          {repos.map((r) => (
+            <a href={r.url} class:list={['repo', 'cat', { featured: r.featured }]} style={langStyle(r.language)} target="_blank" rel="noopener noreferrer">
+              <span class="top">
+                <Icon name="code" size={18} />
+                <span class="name mono">{r.name}</span>
+                <Icon name="external" size={14} class="ext" />
+              </span>
+              <span class="desc">{r.description || 'No description yet.'}</span>
+              {(r.tags.length > 0 || r.topics.length > 0) && (
+                <span class="topics">
+                  {[...r.tags, ...r.topics].slice(0, 5).map((t) => (
+                    <span class="tag">{t}</span>
+                  ))}
+                </span>
+              )}
+              <span class="meta mono">
+                {r.language && (
+                  <span>
+                    <i class="lang" />
+                    {r.language}
+                  </span>
+                )}
+                <span>
+                  <Icon name="star" size={13} /> {r.stars}
+                </span>
+                {r.forks > 0 && (
+                  <span>
+                    <Icon name="fork" size={13} /> {r.forks}
+                  </span>
+                )}
+                <span>updated {formatDate(r.updated)}</span>
+              </span>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <div class="empty">
+          <strong>Nothing here yet.</strong>
+          Public repos on <a class="accent" href={SITE.links.github} target="_blank" rel="noopener noreferrer">GitHub</a> show up here on the next build.
+        </div>
+      )
+    }
+  </section>
+</Base>
+
+<style>
+  .repos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 1rem;
+  }
+  .repo {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 1.2rem 1.25rem 1.1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    transition:
+      border-color 0.2s var(--ease),
+      transform 0.2s var(--ease);
+  }
+  .repo:hover {
+    border-color: color-mix(in oklab, var(--accent) 50%, var(--border));
+    transform: translateY(-2px);
+  }
+  .repo.featured {
+    border-color: color-mix(in oklab, var(--accent) 35%, var(--border));
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--accent);
+  }
+  .name {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .top :global(.ext) {
+    margin-left: auto;
+    color: var(--faint);
+  }
+  .desc {
+    flex: 1;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    font-size: 0.72rem;
+    color: var(--faint);
+  }
+  .meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .lang {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--cat);
+  }
+</style>

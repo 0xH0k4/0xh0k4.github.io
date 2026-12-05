@@ -1,0 +1,63 @@
+---
+// Hidden until clicked: flags, answers, solutions. <Spoiler label="Show the flag">...</Spoiler>
+interface Props {
+  label?: string;
+}
+const { label = 'Show answer' } = Astro.props;
+---
+
+<details class="spoiler">
+  <summary><span class="sp-lock" aria-hidden="true"></span>{label}</summary>
+  <div class="sp-body"><slot /></div>
+</details>
+
+<style>
+  .spoiler {
+    border: 1px dashed var(--border-2);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.8rem 1rem;
+    cursor: pointer;
+    font: 600 0.82rem var(--font-mono);
+    color: var(--muted);
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover {
+    color: var(--text);
+  }
+  .sp-lock {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--accent);
+    transition: transform 0.2s var(--ease);
+  }
+  .spoiler[open] .sp-lock {
+    transform: rotate(45deg);
+  }
+  .sp-body {
+    padding: 0 1rem 1rem;
+  }
+  .sp-body > :global(* + *) {
+    margin-top: 0.8rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .spoiler[open] .sp-body {
+      animation: unblur 0.35s var(--ease);
+    }
+  }
+  @keyframes unblur {
+    from {
+      filter: blur(6px);
+      opacity: 0;
+    }
+  }
+</style>

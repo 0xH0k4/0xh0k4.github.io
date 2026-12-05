@@ -1,0 +1,132 @@
+---
+import SubNav from '../../components/SubNav.astro';
+import Base from '../../layouts/Base.astro';
+import { getPosts, postUrl, readingTime } from '../../lib/posts';
+import { getCategory, catStyle } from '../../data/categories';
+
+const posts = await getPosts();
+const years = [...new Set(posts.map((p) => p.data.date.getUTCFullYear()))].sort((a, b) => b - a);
+const byYear = years.map((y) => ({ year: y, posts: posts.filter((p) => p.data.date.getUTCFullYear() === y) }));
+const md = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', timeZone: 'UTC' });
+---
+
+<Base title="Archive" description="Every writeup by date.">
+  <SubNav />
+  <header class="wrap page-head">
+    <p class="eyebrow">/archive</p>
+    <h1>Archive</h1>
+    <p>{posts.length} {posts.length === 1 ? 'writeup' : 'writeups'}, newest first.</p>
+  </header>
+  <section class="wrap archive">
+    {
+      byYear.length ? (
+        byYear.map((y) => (
+          <div class="year">
+            <h2 class="y mono">
+              {y.year} <span>{y.posts.length}</span>
+            </h2>
+            <ol>
+              {y.posts.map((p) => {
+                const c = getCategory(p.data.category);
+                return (
+                  <li class="cat" style={catStyle(c)}>
+                    <a href={postUrl(p)}>
+                      <time class="mono" datetime={p.data.date.toISOString()}>
+                        {md(p.data.date)}
+                      </time>
+                      <span class="t">{p.data.title}</span>
+                      <span class="c mono">{c.short}</span>
+                      <span class="m mono">{readingTime(p.body)} min</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        ))
+      ) : (
+        <div class="empty">
+          <strong>Nothing published yet.</strong>
+        </div>
+      )
+    }
+  </section>
+</Base>
+
+<style>
+  .archive > * {
+    max-width: 920px;
+  }
+  .year + .year {
+    margin-top: 2.5rem;
+  }
+  .y {
+    display: flex;
+    align-items: baseline;
+    gap: 0.8rem;
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: var(--text);
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .y span {
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--faint);
+  }
+  ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li a {
+    display: grid;
+    grid-template-columns: 7ch 1fr auto auto;
+    gap: 1.25rem;
+    align-items: baseline;
+    padding: 0.85rem 0.5rem;
+    border-bottom: 1px dashed var(--border);
+    color: var(--text-body);
+    transition: background 0.15s var(--ease);
+  }
+  li a:hover {
+    background: var(--surface);
+  }
+  li a:hover .t {
+    color: var(--cat);
+  }
+  time {
+    font-size: 0.8rem;
+    color: var(--faint);
+  }
+  .t {
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text);
+    transition: color 0.15s var(--ease);
+  }
+  .c {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--cat);
+  }
+  .m {
+    font-size: 0.72rem;
+    color: var(--faint);
+  }
+  @media (max-width: 640px) {
+    li a {
+      grid-template-columns: 1fr auto;
+      gap: 0.3rem 1rem;
+    }
+    time {
+      grid-column: 1 / -1;
+    }
+    .m {
+      display: none;
+    }
+  }
+</style>

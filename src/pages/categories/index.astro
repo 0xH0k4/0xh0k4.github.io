@@ -1,0 +1,107 @@
+---
+import SubNav from '../../components/SubNav.astro';
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import { getPosts, categoryCounts } from '../../lib/posts';
+import { catStyle } from '../../data/categories';
+
+const posts = await getPosts();
+const topics = categoryCounts(posts).sort((a, b) => b.count - a.count);
+---
+
+<Base title="Topics" description="Every topic covered here, from reverse engineering and kernel internals to threat intelligence and detection.">
+  <SubNav />
+  <header class="wrap page-head">
+    <p class="eyebrow">/categories</p>
+    <h1>Topics</h1>
+    <p>{topics.length} areas of security research. Each one has its own color across the site.</p>
+  </header>
+  <section class="wrap grid">
+    {
+      topics.map((t) => (
+        <a href={`/categories/${t.slug}/`} class:list={['tile', 'cat', { 'is-empty': !t.count }]} style={catStyle(t)}>
+          <div class="tile-top">
+            <span class="code mono">{t.short}</span>
+            <span class="count mono">{t.count ? String(t.count).padStart(2, '0') : '--'}</span>
+          </div>
+          <h2>{t.name}</h2>
+          <p>{t.blurb}</p>
+          <span class="go mono">
+            {t.count ? 'open' : 'nothing yet'} <Icon name="arrow-right" size={14} />
+          </span>
+        </a>
+      ))
+    }
+  </section>
+</Base>
+
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+    gap: 1rem;
+  }
+  .tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 1.25rem 1.3rem 1.15rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background:
+      radial-gradient(260px 160px at 100% 0%, color-mix(in oklab, var(--cat) 14%, transparent), transparent 70%),
+      var(--surface);
+    transition:
+      border-color 0.2s var(--ease),
+      transform 0.2s var(--ease);
+  }
+  .tile:hover {
+    border-color: color-mix(in oklab, var(--cat) 55%, var(--border));
+    transform: translateY(-2px);
+  }
+  .tile-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .code {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--cat);
+    padding: 0.3rem 0.5rem;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--cat) 12%, transparent);
+  }
+  .count {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .is-empty .count {
+    color: var(--faint);
+  }
+  h2 {
+    font-size: 1.25rem;
+    margin-top: 0.4rem;
+  }
+  p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1.55;
+    flex: 1;
+  }
+  .go {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.74rem;
+    color: var(--muted);
+    margin-top: 0.4rem;
+  }
+  .tile:hover .go {
+    color: var(--cat);
+  }
+</style>

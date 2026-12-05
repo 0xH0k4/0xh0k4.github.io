@@ -1,0 +1,146 @@
+---
+// MITRE ATT&CK mapping. <AttackTable techniques={[{ id: 'T1059.001', name: 'PowerShell', tactic: 'Execution', note: '...' }]} />
+import Icon from '../Icon.astro';
+interface Technique {
+  id: string;
+  name?: string;
+  tactic?: string;
+  note?: string;
+}
+interface Props {
+  techniques: Technique[];
+  title?: string;
+}
+const { techniques, title = 'MITRE ATT&CK mapping' } = Astro.props;
+const ORDER = [
+  'Reconnaissance',
+  'Resource Development',
+  'Initial Access',
+  'Execution',
+  'Persistence',
+  'Privilege Escalation',
+  'Defense Evasion',
+  'Credential Access',
+  'Discovery',
+  'Lateral Movement',
+  'Collection',
+  'Command and Control',
+  'Exfiltration',
+  'Impact',
+];
+const rank = (t?: string) => {
+  const i = ORDER.indexOf(t ?? '');
+  return i < 0 ? 99 : i;
+};
+const rows = [...techniques].sort((a, b) => rank(a.tactic) - rank(b.tactic));
+const url = (id: string) => `https://attack.mitre.org/techniques/${id.replace('.', '/')}/`;
+---
+
+<section class="attack" aria-label={title}>
+  <header class="at-head">
+    <Icon name="shield" size={17} />
+    <strong>{title}</strong>
+    <span class="at-count">{techniques.length} techniques</span>
+  </header>
+  <div class="at-scroll">
+    <table>
+      <thead><tr><th>Tactic</th><th>Technique</th><th>What we saw</th></tr></thead>
+      <tbody>
+        {
+          rows.map((t) => (
+            <tr>
+              <td class="at-tactic">{t.tactic ?? ''}</td>
+              <td class="at-tech">
+                <a href={url(t.id)} target="_blank" rel="noopener noreferrer" class="at-id mono">
+                  {t.id}
+                </a>
+                {t.name && <span>{t.name}</span>}
+              </td>
+              <td class="at-note">{t.note ?? ''}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  .attack {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .at-head {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .at-head :global(svg) {
+    color: var(--accent);
+  }
+  .at-count {
+    margin-left: auto;
+    font: 0.72rem var(--font-mono);
+    color: var(--muted);
+  }
+  .at-scroll {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+  th {
+    text-align: left;
+    font: 600 0.68rem var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tr:last-child td {
+    border-bottom: 0;
+  }
+  .at-tactic {
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+  .at-tech {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    color: var(--text);
+    min-width: 180px;
+  }
+  .at-id {
+    width: fit-content;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--accent) !important;
+    text-decoration: none !important;
+  }
+  .at-id::after {
+    content: none !important;
+  }
+  .at-id:hover {
+    text-decoration: underline !important;
+  }
+  .at-note {
+    color: var(--text-body);
+    font-size: 0.88rem;
+  }
+</style>

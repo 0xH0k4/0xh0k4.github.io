@@ -1,0 +1,147 @@
+---
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import { getCheatsheets, formatDate } from '../../lib/posts';
+import { getCategory, catStyle } from '../../data/categories';
+
+const sheets = await getCheatsheets();
+const count = (body = '') => (body.match(/^\s*\[\s*['"`]/gm) ?? []).length;
+---
+
+<Base title="Cheatsheets" description="Short, searchable command references for debuggers, disassemblers and lab tools.">
+  <header class="wrap page-head">
+    <p class="eyebrow">/cheatsheets</p>
+    <h1>Cheatsheets</h1>
+    <p>Command references for the tools used in the writeups. Hover a command to copy it.</p>
+  </header>
+  <section class="wrap">
+    {
+      sheets.length > 3 && (
+        <label class="filter">
+          <Icon name="search" size={16} />
+          <input type="search" placeholder="Filter by tool or topic" data-sheet-filter />
+        </label>
+      )
+    }
+    {
+      sheets.length ? (
+        <div class="sheets">
+          {sheets.map((s) => {
+            const c = getCategory(s.data.category);
+            const n = count(s.body);
+            return (
+              <a href={`/cheatsheets/${s.id}/`} class="sheet cat" style={catStyle(c)} data-text={`${s.data.title} ${s.data.tool} ${s.data.description} ${s.data.tags.join(' ')} ${c.name}`.toLowerCase()}>
+                <span class="tool mono">{s.data.tool}</span>
+                <span class="t">{s.data.title}</span>
+                <span class="d">{s.data.description}</span>
+                <span class="m mono">
+                  {c.short}
+                  {n > 0 && <span>{n} commands</span>}
+                  <span>updated {formatDate(s.data.updated)}</span>
+                  {s.data.draft && <span class="draft">draft</span>}
+                </span>
+              </a>
+            );
+          })}
+        </div>
+      ) : (
+        <div class="empty">
+          <strong>No cheatsheets yet.</strong>
+          Add one in <code>src/content/cheatsheets/</code>.
+        </div>
+      )
+    }
+  </section>
+</Base>
+
+<style>
+  .filter {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    max-width: 420px;
+    margin-bottom: 1.75rem;
+    padding: 0 0.9rem;
+    height: 42px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--faint);
+  }
+  .filter input {
+    flex: 1;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    outline: none;
+  }
+  .sheets {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 1rem;
+  }
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 1.2rem 1.25rem 1.1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background:
+      radial-gradient(240px 140px at 100% 0%, color-mix(in oklab, var(--cat) 12%, transparent), transparent 70%),
+      var(--surface);
+    transition:
+      border-color 0.2s var(--ease),
+      transform 0.2s var(--ease);
+  }
+  .sheet:hover {
+    border-color: color-mix(in oklab, var(--cat) 55%, var(--border));
+    transform: translateY(-2px);
+  }
+  .tool {
+    align-self: flex-start;
+    padding: 0.25rem 0.55rem;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--cat) 14%, transparent);
+    color: var(--cat);
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+  .t {
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+    font-weight: 650;
+    color: var(--text);
+    margin-top: 0.2rem;
+  }
+  .d {
+    flex: 1;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .m {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.9rem;
+    margin-top: 0.4rem;
+    font-size: 0.7rem;
+    color: var(--faint);
+  }
+  .m > :first-child {
+    color: var(--cat);
+  }
+  .draft {
+    color: oklch(var(--cat-l) var(--cat-c) 75);
+  }
+</style>
+
+<script>
+  const input = document.querySelector<HTMLInputElement>('[data-sheet-filter]');
+  const cards = [...document.querySelectorAll<HTMLElement>('.sheet')];
+  input?.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    cards.forEach((c) => (c.hidden = !!q && !(c.dataset.text ?? '').includes(q)));
+  });
+</script>

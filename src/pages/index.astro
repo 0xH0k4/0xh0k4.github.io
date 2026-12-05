@@ -1,0 +1,411 @@
+---
+import Base from '../layouts/Base.astro';
+import HeroRings from '../components/HeroRings.astro';
+import PostCard from '../components/PostCard.astro';
+import Icon from '../components/Icon.astro';
+import { getPosts, getCheatsheets, categoryCounts, postUrl, formatDate } from '../lib/posts';
+import { getPaths } from '../lib/paths';
+import { catStyle, getCategory } from '../data/categories';
+import { CTF_KINDS, kindStyle } from '../data/ctf';
+import { SITE } from '../site.config';
+
+const posts = await getPosts();
+const featured = posts.find((p) => p.data.featured) ?? posts[0];
+const latest = posts.filter((p) => p !== featured).slice(0, 6);
+const topics = categoryCounts(posts);
+const activeTopics = topics.filter((t) => t.count > 0).length;
+const paths = (await getPaths()).slice(0, 3);
+const ctfs = posts.filter((p) => p.data.ctf).slice(0, 4);
+const sheets = (await getCheatsheets()).sort((a, b) => b.data.updated.valueOf() - a.data.updated.valueOf()).slice(0, 4);
+const hub = paths.length + ctfs.length + sheets.length > 0;
+---
+
+<Base>
+  <section class="wrap hero">
+    <div class="hero-text">
+      <p class="eyebrow hero-eyebrow"><span class="live"></span> research notebook</p>
+      <h1>Living in <span class="accent">ring0</span>.</h1>
+      <p class="hero-lead">{SITE.description}</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="/posts/">Read the writeups <Icon name="arrow-right" size={16} /></a>
+        <a class="btn" href="/categories/"><Icon name="layers" size={16} /> Browse topics</a>
+      </div>
+      <dl class="hero-stats mono">
+        <div><dt>writeups</dt><dd>{String(posts.length).padStart(2, '0')}</dd></div>
+        <div><dt>topics</dt><dd>{String(activeTopics).padStart(2, '0')}</dd></div>
+        <div><dt>feed</dt><dd><a href="/rss.xml">rss</a></dd></div>
+      </dl>
+    </div>
+    <HeroRings />
+  </section>
+
+  {
+    featured ? (
+      <section class="wrap section featured">
+        <div class="section-head">
+          <h2 class="section-title">Featured</h2>
+        </div>
+        <PostCard post={featured} variant="feature" heading="h2" />
+      </section>
+    ) : (
+      <section class="wrap section">
+        <div class="empty">
+          <strong>The first writeup is still in the lab.</strong>
+          Follow on <a class="accent" href={SITE.links.x}>X</a> or grab the <a class="accent" href="/rss.xml">RSS feed</a> to get it first.
+        </div>
+      </section>
+    )
+  }
+
+  {
+    latest.length > 0 && (
+      <section class="wrap section">
+        <div class="section-head">
+          <h2 class="section-title">Latest writeups</h2>
+          <a class="section-link" href="/posts/">
+            All writeups <Icon name="arrow-right" size={14} />
+          </a>
+        </div>
+        <div class="grid-cards">
+          {latest.map((p) => (
+            <PostCard post={p} />
+          ))}
+        </div>
+      </section>
+    )
+  }
+
+  {
+    hub && (
+      <section class="wrap section">
+        <div class="section-head">
+          <h2 class="section-title">Learn and look up</h2>
+        </div>
+        <div class="hub">
+          {paths.length > 0 && (
+            <div class="hub-col">
+              <a class="hub-head" href="/paths/">
+                <Icon name="route" size={15} /> Learning paths <Icon name="arrow-right" size={13} class="hub-go" />
+              </a>
+              <ul>
+                {paths.map((p) => (
+                  <li>
+                    <a class="hub-item" href={p.url} data-progress-keys={p.steps.map((s) => s.key).join('|')}>
+                      <span class="hi-t">{p.entry.data.title}</span>
+                      <span class="hi-m mono">
+                        {p.steps.length} steps{p.minutes > 0 && ` / ~${p.minutes} min`}
+                      </span>
+                      <span class="pbar">
+                        <span />
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {ctfs.length > 0 && (
+            <div class="hub-col">
+              <a class="hub-head" href="/ctf/">
+                <Icon name="flag" size={15} /> CTF writeups <Icon name="arrow-right" size={13} class="hub-go" />
+              </a>
+              <ul>
+                {ctfs.map((p) => {
+                  const c = p.data.ctf!;
+                  return (
+                    <li>
+                      <a class="hub-item" href={postUrl(p)}>
+                        <span class="hi-t">
+                          <span class="kind mono cat" style={kindStyle(c.kind)}>
+                            {CTF_KINDS[c.kind].label}
+                          </span>
+                          {c.challenge}
+                        </span>
+                        <span class="hi-m mono">
+                          {c.event}
+                          {c.points != null && ` / ${c.points} pts`}
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          {sheets.length > 0 && (
+            <div class="hub-col">
+              <a class="hub-head" href="/cheatsheets/">
+                <Icon name="terminal" size={15} /> Cheatsheets <Icon name="arrow-right" size={13} class="hub-go" />
+              </a>
+              <ul>
+                {sheets.map((s) => (
+                  <li>
+                    <a class="hub-item cat" href={`/cheatsheets/${s.id}/`} style={catStyle(getCategory(s.data.category))}>
+                      <span class="hi-t">
+                        <span class="kind mono tool">{s.data.tool}</span>
+                        {s.data.title}
+                      </span>
+                      <span class="hi-m mono">updated {formatDate(s.data.updated)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </section>
+    )
+  }
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2 class="section-title">Topics</h2>
+      <a class="section-link" href="/categories/">All topics <Icon name="arrow-right" size={14} /></a>
+    </div>
+    <div class="topics">
+      {
+        topics.map((t) => (
+          <a href={`/categories/${t.slug}/`} class:list={['topic', 'cat', { 'is-empty': !t.count }]} style={catStyle(t)}>
+            <span class="t-code mono">{t.short}</span>
+            <span class="t-name">{t.name}</span>
+            <span class="t-count mono">{t.count ? `${t.count} ${t.count === 1 ? 'post' : 'posts'}` : 'soon'}</span>
+          </a>
+        ))
+      }
+    </div>
+  </section>
+</Base>
+
+<script>
+  import '../scripts/progress.ts';
+</script>
+
+<style>
+  .hub {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+    gap: 1rem;
+  }
+  .hub-col {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .hub-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.85rem 1.1rem;
+    border-bottom: 1px solid var(--border);
+    font: 600 0.72rem var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .hub-head :global(.hub-go) {
+    margin-left: auto;
+    color: var(--faint);
+    transition: translate 0.2s var(--ease);
+  }
+  .hub-head:hover :global(.hub-go) {
+    color: var(--accent);
+    translate: 3px 0;
+  }
+  .hub-col ul {
+    list-style: none;
+    margin: 0;
+    padding: 0.35rem;
+  }
+  .hub-item {
+    display: grid;
+    gap: 0.3rem;
+    padding: 0.7rem 0.75rem;
+    border-radius: 10px;
+    transition: background 0.15s var(--ease);
+  }
+  .hub-item:hover {
+    background: var(--surface-2);
+  }
+  .hi-t {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.35;
+  }
+  .hub-item:hover .hi-t {
+    color: var(--accent);
+  }
+  .hi-m {
+    font-size: 0.7rem;
+    color: var(--faint);
+  }
+  .hub-item .pbar {
+    height: 4px;
+    margin-top: 0.15rem;
+  }
+  .kind {
+    flex: none;
+    padding: 0.1rem 0.4rem;
+    border-radius: 5px;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--cat);
+    background: color-mix(in oklab, var(--cat) 14%, transparent);
+  }
+  .hero {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    align-items: center;
+    gap: clamp(2rem, 5vw, 4rem);
+    padding-top: clamp(2.5rem, 7vw, 5rem);
+    padding-bottom: clamp(1rem, 3vw, 2rem);
+  }
+  .hero-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+  }
+  .live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 0 var(--accent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .live {
+      animation: live 2.4s ease-out infinite;
+    }
+  }
+  @keyframes live {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 60%, transparent);
+    }
+    100% {
+      box-shadow: 0 0 0 9px transparent;
+    }
+  }
+  h1 {
+    margin-top: 1.4rem;
+    font-size: clamp(2.9rem, 7.4vw, 5.6rem);
+    font-weight: 700;
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+  }
+  .hero-lead {
+    margin: 1.5rem 0 0;
+    max-width: 52ch;
+    font-size: clamp(1.02rem, 1.5vw, 1.15rem);
+    line-height: 1.65;
+    color: var(--muted);
+  }
+  .hero-cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.7rem;
+    margin-top: 2rem;
+  }
+  .hero-stats {
+    display: flex;
+    gap: 2.2rem;
+    margin: 2.4rem 0 0;
+    padding-top: 1.4rem;
+    border-top: 1px dashed var(--border-2);
+    max-width: 440px;
+  }
+  .hero-stats dt {
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .hero-stats dd {
+    margin: 0.3rem 0 0;
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .hero-stats a {
+    color: var(--accent);
+  }
+  @media (max-width: 900px) {
+    .hero {
+      grid-template-columns: 1fr;
+    }
+    .hero :global(.hero-rings) {
+      max-width: 360px;
+      order: -1;
+      margin-bottom: -1rem;
+    }
+  }
+
+  .topics {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+    gap: 0.75rem;
+  }
+  .topic {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1rem 1.05rem 0.95rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    overflow: hidden;
+    transition:
+      border-color 0.2s var(--ease),
+      transform 0.2s var(--ease);
+  }
+  .topic::after {
+    content: '';
+    position: absolute;
+    inset: auto -30% -60% auto;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in oklab, var(--cat) 30%, transparent), transparent 70%);
+    opacity: 0.6;
+    transition: opacity 0.3s var(--ease);
+  }
+  .topic:hover {
+    border-color: color-mix(in oklab, var(--cat) 55%, var(--border));
+    transform: translateY(-2px);
+  }
+  .topic:hover::after {
+    opacity: 1;
+  }
+  .t-code {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--cat);
+  }
+  .t-name {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.02rem;
+    color: var(--text);
+  }
+  .t-count {
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .topic.is-empty .t-name {
+    color: var(--muted);
+  }
+  .topic.is-empty .t-count {
+    color: var(--faint);
+  }
+</style>

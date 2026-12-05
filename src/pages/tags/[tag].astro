@@ -1,0 +1,39 @@
+---
+import SubNav from '../../components/SubNav.astro';
+import Base from '../../layouts/Base.astro';
+import PostCard from '../../components/PostCard.astro';
+import { getPosts, getTags, slugify, type Post } from '../../lib/posts';
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return getTags(posts).map((t) => ({
+    params: { tag: t.slug },
+    props: { name: t.name, posts: posts.filter((p) => p.data.tags.some((x) => slugify(x) === t.slug)) },
+  }));
+}
+const { name, posts } = Astro.props as { name: string; posts: Post[] };
+---
+
+<Base title={`#${name}`} description={`Writeups tagged ${name}.`}>
+  <SubNav />
+  <header class="wrap page-head">
+    <p class="eyebrow"><a href="/tags/">/tags</a></p>
+    <h1><span class="hash">#</span>{name}</h1>
+    <p>{posts.length} {posts.length === 1 ? 'writeup' : 'writeups'}</p>
+  </header>
+  <section class="wrap grid-cards">
+    {posts.map((p) => <PostCard post={p} heading="h2" />)}
+  </section>
+</Base>
+
+<style>
+  .hash {
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-weight: 400;
+    margin-right: 0.1em;
+  }
+  .eyebrow a:hover {
+    color: var(--accent);
+  }
+</style>

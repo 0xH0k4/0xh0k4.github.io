@@ -1,0 +1,72 @@
+---
+// Key takeaways box, usually first thing in a post.
+interface Props {
+  title?: string;
+}
+const { title = 'TL;DR' } = Astro.props;
+---
+
+<section class="tldr" aria-label={title}>
+  <p class="tldr-title"><span class="dot"></span>{title}</p>
+  <div class="tldr-body"><slot /></div>
+</section>
+
+<style>
+  .tldr {
+    position: relative;
+    padding: 1.3rem 1.4rem 1.35rem;
+    border-radius: var(--radius-l);
+    border: 1px solid color-mix(in oklab, var(--accent) 30%, var(--border));
+    background:
+      linear-gradient(135deg, color-mix(in oklab, var(--accent-fill) 7%, transparent), transparent 60%),
+      var(--surface);
+    overflow: hidden;
+  }
+  .tldr::after {
+    content: '';
+    position: absolute;
+    right: -60px;
+    top: -60px;
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    border: 1px dashed color-mix(in oklab, var(--accent) 35%, transparent);
+    box-shadow:
+      0 0 0 26px transparent,
+      0 0 0 27px color-mix(in oklab, var(--accent) 15%, transparent);
+    pointer-events: none;
+  }
+  .tldr-title {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 0 0 0.75rem;
+    font: 650 0.74rem/1 var(--font-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+  }
+  .tldr-body {
+    color: var(--text);
+    font-size: 1rem;
+    line-height: 1.7;
+  }
+  .tldr-body > :global(* + *) {
+    margin-top: 0.6rem;
+  }
+  .tldr-body :global(ul),
+  .tldr-body :global(ol) {
+    margin: 0;
+    padding-left: 1.2rem;
+  }
+  .tldr-body :global(p) {
+    margin: 0;
+  }
+</style>

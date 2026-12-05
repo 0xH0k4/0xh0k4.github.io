@@ -1,0 +1,130 @@
+---
+// Numbered notes pinned to lines of the code block inside it.
+//   <CodeNotes notes={[{ line: 3, text: 'Reads the length from the file' }, { line: 5, text: '...' }]}> ```c ...``` </CodeNotes>
+// Without JavaScript the notes still read as a list with line numbers.
+import { inlineMd } from '../../lib/inline-md';
+
+interface Note {
+  line: number;
+  text: string;
+}
+interface Props {
+  notes: Note[] | [number, string][];
+}
+const notes = (Astro.props.notes as (Note | [number, string])[]).map((n) => (Array.isArray(n) ? { line: n[0], text: n[1] } : n));
+---
+
+<div class="cnotes" data-code-notes>
+  <slot />
+  <ol class="cn-list">
+    {
+      notes.map((n, i) => (
+        <li data-line={n.line} data-n={i + 1} tabindex="-1">
+          <span class="cn-num mono">{i + 1}</span>
+          <span class="cn-ln mono">L{n.line}</span>
+          <span class="cn-text" set:html={inlineMd(n.text)} />
+        </li>
+      ))
+    }
+  </ol>
+</div>
+
+<style>
+  .cnotes > :global(.expressive-code) {
+    margin: 0 !important;
+  }
+  .cnotes :global(.cn-mark) {
+    display: inline-grid;
+    place-items: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    margin-left: 1.2ch;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--bg);
+    font: 700 0.66rem var(--font-mono);
+    vertical-align: middle;
+    cursor: pointer;
+    user-select: none;
+    /* On a line wider than the block, the badge stays pinned to the visible right edge. */
+    position: sticky;
+    right: 0.5rem;
+    z-index: 1;
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--bg) 70%, transparent);
+  }
+  .cnotes :global(.ec-line.cn-hl) {
+    background: color-mix(in oklab, var(--accent) 14%, transparent);
+  }
+  .cn-list {
+    list-style: none;
+    margin: 0.6rem 0 0 !important;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+  }
+  .cn-list li {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 0.7rem;
+    align-items: baseline;
+    margin: 0 !important;
+    padding: 0.45rem 0.7rem;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    transition: background 0.15s var(--ease);
+  }
+  .cn-list li::marker {
+    content: none;
+  }
+  .cn-list li.cn-hl,
+  .cn-list li:focus {
+    background: var(--surface);
+    outline: none;
+  }
+  .cn-num {
+    display: inline-grid;
+    place-items: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--accent) 16%, transparent);
+    color: var(--accent);
+    font-size: 0.66rem;
+    font-weight: 700;
+  }
+  .cn-ln {
+    font-size: 0.72rem;
+    color: var(--faint);
+  }
+  .cn-text :global(code) {
+    font-size: 0.85em;
+  }
+</style>
+
+<script>
+  for (const box of document.querySelectorAll<HTMLElement>('[data-code-notes]')) {
+    const lines = box.querySelectorAll<HTMLElement>('.ec-line');
+    for (const li of box.querySelectorAll<HTMLElement>('.cn-list li')) {
+      const line = lines[Number(li.dataset.line) - 1];
+      if (!line) continue;
+      const mark = document.createElement('button');
+      mark.type = 'button';
+      mark.className = 'cn-mark';
+      mark.textContent = li.dataset.n ?? '';
+      mark.setAttribute('aria-label', `Note ${li.dataset.n}`);
+      (line.querySelector('.code') ?? line).append(mark);
+      const on = () => (line.classList.add('cn-hl'), li.classList.add('cn-hl'));
+      const off = () => (line.classList.remove('cn-hl'), li.classList.remove('cn-hl'));
+      for (const el of [mark, li]) {
+        el.addEventListener('mouseenter', on);
+        el.addEventListener('mouseleave', off);
+      }
+      mark.addEventListener('click', () => {
+        li.focus();
+        li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+    }
+  }
+</script>

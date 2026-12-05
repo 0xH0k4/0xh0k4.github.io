@@ -1,0 +1,144 @@
+---
+import Base from '../../layouts/Base.astro';
+import SubNav from '../../components/SubNav.astro';
+import Icon from '../../components/Icon.astro';
+import { getPaths, STEP_LABEL, type StepKind } from '../../lib/paths';
+import { getCategory, catStyle } from '../../data/categories';
+
+const paths = await getPaths();
+const LEVEL = { intro: 'Intro', intermediate: 'Intermediate', advanced: 'Advanced' } as const;
+const kinds = (p: (typeof paths)[number]) => {
+  const n = new Map<StepKind, number>();
+  p.steps.forEach((s) => n.set(s.kind, (n.get(s.kind) ?? 0) + 1));
+  return [...n].map(([k, c]) => `${c} ${STEP_LABEL[k].toLowerCase()}${c > 1 && k !== 'ctf' ? 's' : ''}`).join(', ');
+};
+---
+
+<Base title="Learning paths" description="Writeups, cheatsheets and outside reading, in the order that makes sense.">
+  <SubNav />
+  <header class="wrap page-head">
+    <p class="eyebrow">/paths</p>
+    <h1>Learning paths</h1>
+    <p>Writeups, cheatsheets and outside reading in the order that makes sense. Tick steps off as you go; progress stays in your browser.</p>
+  </header>
+  <section class="wrap">
+    {
+      paths.length ? (
+        <div class="paths">
+          {paths.map((p, i) => {
+            const d = p.entry.data;
+            const c = d.category ? getCategory(d.category) : null;
+            return (
+              <a href={p.url} class:list={['pcard', { cat: c }]} style={c ? catStyle(c) : undefined} data-progress-keys={p.steps.map((s) => s.key).join('|')}>
+                <span class="top mono">
+                  <Icon name="route" size={15} /> path {String(i + 1).padStart(2, '0')}
+                  {d.level && <span class="lvl">{LEVEL[d.level]}</span>}
+                  {d.draft && <span class="draft">draft</span>}
+                </span>
+                <span class="t">{d.title}</span>
+                <span class="d">{d.description}</span>
+                <span class="pbar">
+                  <span />
+                </span>
+                <span class="m mono">
+                  <span>{kinds(p)}</span>
+                  {p.minutes > 0 && <span>~{p.minutes} min</span>}
+                  <span class="prog" data-progress-label />
+                </span>
+              </a>
+            );
+          })}
+        </div>
+      ) : (
+        <div class="empty">
+          <strong>No learning paths yet.</strong>
+          Add one in <code>src/content/paths/</code>.
+        </div>
+      )
+    }
+  </section>
+</Base>
+
+<script>
+  import '../../scripts/progress.ts';
+</script>
+
+<style>
+  .paths {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+    gap: 1rem;
+  }
+  .pcard {
+    --c: var(--cat, var(--accent));
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 1.25rem 1.3rem 1.15rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background:
+      radial-gradient(260px 150px at 100% 0%, color-mix(in oklab, var(--c) 12%, transparent), transparent 70%),
+      var(--surface);
+    transition:
+      border-color 0.2s var(--ease),
+      transform 0.2s var(--ease);
+  }
+  .pcard:hover {
+    border-color: color-mix(in oklab, var(--c) 55%, var(--border));
+    transform: translateY(-2px);
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--c);
+  }
+  .lvl,
+  .draft {
+    margin-left: auto;
+    padding: 0.1rem 0.45rem;
+    border: 1px solid var(--border-2);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 0.62rem;
+  }
+  .lvl + .draft {
+    margin-left: 0;
+  }
+  .draft {
+    color: oklch(var(--cat-l) var(--cat-c) 75);
+  }
+  .t {
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+  .d {
+    flex: 1;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .pbar {
+    margin-top: 0.5rem;
+  }
+  .m {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.9rem;
+    font-size: 0.7rem;
+    color: var(--faint);
+  }
+  .prog {
+    margin-left: auto;
+    color: var(--c);
+  }
+  .pcard:not(.is-started) .prog {
+    display: none;
+  }
+</style>

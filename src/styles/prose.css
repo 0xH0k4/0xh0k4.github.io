@@ -1,0 +1,446 @@
+/* =========================================================================
+   Article typography (.prose) and blocks that plain Markdown produces.
+   ========================================================================= */
+
+.prose {
+  --flow: 1.35rem;
+  color: var(--text-body);
+  font-size: 1.065rem;
+  line-height: 1.78;
+  counter-reset: h2 fig;
+  min-width: 0;
+}
+
+.prose > * + * {
+  margin-top: var(--flow);
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+
+/* Zero specificity, so the flow spacing above always wins. */
+:where(.prose) :where(p, ul, ol, blockquote, figure, pre, details) {
+  margin-block: 0;
+}
+
+.prose strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.prose a:not(:where(.heading-anchor, .btn, .chip, .tag, .linkcard, .openin, .icon-btn)) {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--accent) 55%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  transition:
+    color 0.15s var(--ease),
+    text-decoration-color 0.15s var(--ease);
+}
+.prose a:not(:where(.heading-anchor, .btn, .chip, .tag, .linkcard, .openin, .icon-btn)):hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+.prose a[target='_blank']:not(:where(.btn, .linkcard, .openin, .icon-btn))::after {
+  content: '\2197';
+  font-size: 0.75em;
+  margin-left: 0.15em;
+  color: var(--faint);
+  text-decoration: none;
+  display: inline-block;
+}
+
+/* ---------- headings ---------- */
+.prose h2,
+.prose h3,
+.prose h4 {
+  scroll-margin-top: calc(var(--header-h) + 24px);
+  position: relative;
+}
+.prose h2 {
+  font-size: clamp(1.5rem, 2.6vw, 1.85rem);
+  margin-top: 3.4rem;
+  padding-top: 1.6rem;
+  border-top: 1px solid var(--border);
+  counter-increment: h2;
+}
+.prose h2::before {
+  content: counter(h2, decimal-leading-zero);
+  display: block;
+  font: 600 0.72rem/1 var(--font-mono);
+  letter-spacing: 0.16em;
+  color: var(--accent);
+  margin-bottom: 0.75rem;
+}
+.prose h3 {
+  font-size: 1.28rem;
+  margin-top: 2.4rem;
+}
+.prose h4 {
+  font-size: 1.05rem;
+  margin-top: 2rem;
+  color: var(--text);
+}
+.prose h2 + *,
+.prose h3 + *,
+.prose h4 + * {
+  margin-top: 0.9rem;
+}
+
+.heading-anchor {
+  margin-left: 0.4em;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 0.8em;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease), color 0.15s var(--ease);
+}
+.prose :is(h2, h3, h4):hover .heading-anchor,
+.heading-anchor:focus-visible {
+  opacity: 1;
+}
+.heading-anchor:hover {
+  color: var(--accent);
+}
+
+/* ---------- lists ---------- */
+.prose ul,
+.prose ol {
+  padding-left: 1.35rem;
+}
+.prose li + li {
+  margin-top: 0.4rem;
+}
+.prose li > ul,
+.prose li > ol {
+  margin-top: 0.4rem;
+}
+.prose ul > li::marker {
+  color: var(--accent);
+  content: '\25B8  ';
+  font-size: 0.85em;
+}
+.prose ol > li::marker {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+.prose li.task-list-item {
+  list-style: none;
+  margin-left: -1.35rem;
+}
+.prose li.task-list-item::marker {
+  content: none;
+}
+.prose input[type='checkbox'] {
+  accent-color: var(--accent-fill);
+  margin-right: 0.5rem;
+  translate: 0 1px;
+}
+
+/* ---------- inline code ---------- */
+.prose :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.14em 0.4em;
+  border-radius: 6px;
+  background: var(--code-inline-bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.prose a > code {
+  color: inherit;
+}
+
+/* ---------- quotes ---------- */
+.prose blockquote:not(.callout) {
+  padding: 0.2rem 0 0.2rem 1.3rem;
+  border-left: 3px solid var(--accent);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  line-height: 1.55;
+}
+.prose blockquote:not(.callout) > * + * {
+  margin-top: 0.8rem;
+}
+
+/* ---------- rules ---------- */
+.prose hr {
+  border: 0;
+  height: 1px;
+  margin-block: 3rem;
+  background: linear-gradient(90deg, transparent, var(--border-2), transparent);
+  overflow: visible;
+  position: relative;
+}
+.prose hr::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 2px solid var(--accent);
+}
+
+/* ---------- images ---------- */
+.prose img {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  cursor: zoom-in;
+  background: var(--surface);
+}
+.prose p > img {
+  display: block;
+  margin-inline: auto;
+}
+
+.prose figure.figure,
+.prose figure.mermaid-diagram {
+  counter-increment: fig;
+}
+.prose figcaption {
+  margin-top: 0.7rem;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: center;
+}
+.prose figure.figure figcaption::before,
+.prose figure.mermaid-diagram figcaption::before {
+  content: 'Fig. ' counter(fig) '  ';
+  font-family: var(--font-mono);
+  color: var(--text);
+  font-size: 0.8rem;
+  white-space: pre;
+}
+
+/* ---------- tables ---------- */
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+.prose th {
+  text-align: left;
+  font: 600 0.7rem/1.2 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--surface-2);
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.prose td {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.prose tr:last-child td {
+  border-bottom: 0;
+}
+.prose tbody tr:hover td {
+  background: color-mix(in oklab, var(--surface-2) 60%, transparent);
+}
+
+/* ---------- footnotes ---------- */
+.prose .footnotes {
+  margin-top: 3.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.prose .footnotes h2 {
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border: 0;
+  padding: 0;
+  margin: 0 0 1rem;
+  counter-increment: none;
+}
+.prose .footnotes h2::before {
+  content: none;
+}
+.prose sup a {
+  font-family: var(--font-mono);
+  font-size: 0.75em;
+  text-decoration: none !important;
+  color: var(--accent) !important;
+  padding: 0 0.1em;
+}
+
+/* ---------- details (plain <details>) ---------- */
+.prose details:not(.spoiler):not(.ec-collapse) {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0.8rem 1.1rem;
+}
+.prose details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+}
+.prose details[open] > summary {
+  margin-bottom: 0.8rem;
+}
+
+/* ---------- code blocks (Expressive Code wrapper) ---------- */
+.prose .expressive-code {
+  margin-block: 0;
+}
+.prose .expressive-code .frame {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+/* ---------- callouts (Markdown alerts + <Callout>) ---------- */
+.callout {
+  --hue: 250;
+  --chroma: 1;
+  --cat: oklch(var(--cat-l) calc(var(--cat-c) * var(--chroma)) var(--hue));
+  position: relative;
+  padding: 1rem 1.2rem 1.05rem 1.2rem;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in oklab, var(--cat) 26%, var(--border));
+  border-left: 3px solid var(--cat);
+  background: color-mix(in oklab, var(--cat) 6%, var(--surface));
+  color: var(--text-body);
+  font-size: 0.98rem;
+  line-height: 1.7;
+}
+.callout > * + *,
+.callout-body > * + * {
+  margin-top: 0.7rem;
+}
+.callout p,
+.callout ul,
+.callout ol {
+  margin: 0;
+}
+.callout-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font: 650 0.74rem/1.2 var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cat);
+  margin: 0 0 0.6rem !important;
+}
+.callout-title::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+.callout-note {
+  --hue: 250;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='m13.5 6.5 4 4'/%3E%3C/svg%3E");
+}
+.callout-info {
+  --hue: 215;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5h.01'/%3E%3C/svg%3E");
+}
+.callout-tip {
+  --hue: 130;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z'/%3E%3C/svg%3E");
+}
+.callout-success {
+  --hue: 152;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8 12.5 2.8 2.8L16.5 9'/%3E%3C/svg%3E");
+}
+.callout-important {
+  --hue: 300;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='14' rx='3'/%3E%3Cpath d='M12 8v4M12 15h.01M8 21l4-3'/%3E%3C/svg%3E");
+}
+.callout-warning {
+  --hue: 75;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 2.5 20h19z'/%3E%3Cpath d='M12 10v4M12 17h.01'/%3E%3C/svg%3E");
+}
+.callout-caution,
+.callout-danger {
+  --hue: 25;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3h8l5 5v8l-5 5H8l-5-5V8z'/%3E%3Cpath d='M12 8v5M12 16h.01'/%3E%3C/svg%3E");
+}
+.callout-deadend {
+  --hue: 0;
+  --chroma: 0;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M5.6 5.6l12.8 12.8'/%3E%3C/svg%3E");
+}
+
+/* ---------- mermaid (SVG rendered at build time, one copy per theme) ---------- */
+.mermaid-diagram {
+  margin: 0;
+}
+.mermaid-target {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(circle at 1px 1px, var(--grid-line) 1px, transparent 0) 0 0 / 18px 18px,
+    var(--surface);
+  overflow-x: auto;
+  min-height: 120px;
+}
+.mmd {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.mmd svg {
+  max-width: 100%;
+  height: auto;
+}
+.mmd-light,
+[data-theme='light'] .mmd-dark {
+  display: none;
+}
+[data-theme='light'] .mmd-light {
+  display: flex;
+}
+.mmd-expand {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+.mermaid-target:hover .mmd-expand,
+.mmd-expand:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .mmd-expand {
+    opacity: 1;
+  }
+}
+.mmd-dialog .mmd-expand {
+  display: none;
+}

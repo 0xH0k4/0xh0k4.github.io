@@ -1,0 +1,65 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+---
+
+<Base title="Page not found" description="This page was never mapped." noindex>
+  <section class="wrap nf">
+    <p class="code mono">0xC0000005</p>
+    <h1>STATUS_ACCESS_VIOLATION</h1>
+    <p class="lead">This address was never mapped. The page moved, was renamed, or never existed.</p>
+    <pre class="trace mono" aria-hidden="true">fault_addr   = {'<this url>'}
+access       = read
+handler      = none
+suggestion   = go home, or search</pre>
+    <div class="cta">
+      <a class="btn btn-primary" href="/"><Icon name="arrow-left" size={16} /> Home</a>
+      <button class="btn" type="button" data-search-open><Icon name="search" size={16} /> Search</button>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .nf {
+    max-width: 720px;
+    padding-top: clamp(4rem, 12vw, 8rem);
+    text-align: center;
+  }
+  .code {
+    font-size: clamp(2.6rem, 9vw, 5rem);
+    font-weight: 700;
+    color: var(--accent);
+    margin: 0;
+    letter-spacing: -0.02em;
+  }
+  h1 {
+    margin-top: 0.6rem;
+    font-family: var(--font-mono);
+    font-size: clamp(1rem, 2.6vw, 1.35rem);
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .lead {
+    color: var(--text-body);
+    font-size: 1.1rem;
+    margin: 1.5rem 0 0;
+  }
+  .trace {
+    text-align: left;
+    margin: 2rem auto 0;
+    width: fit-content;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.82rem;
+    line-height: 1.7;
+  }
+  .cta {
+    display: flex;
+    justify-content: center;
+    gap: 0.7rem;
+    margin-top: 2rem;
+  }
+</style>

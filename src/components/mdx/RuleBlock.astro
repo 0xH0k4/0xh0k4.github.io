@@ -1,0 +1,63 @@
+---
+// Detection rule / query with copy + download. Works for yara, yaml (Sigma), kql, spl, sql...
+import { Code } from 'astro-expressive-code/components';
+import Icon from '../Icon.astro';
+
+interface Props {
+  code: string;
+  lang?: string;
+  filename?: string;
+  kind?: string;
+}
+const { code, lang = 'yara', filename, kind } = Astro.props;
+const text = code.replace(/^\n+|\s+$/g, '');
+const KINDS: Record<string, string> = { yara: 'YARA rule', yaml: 'Sigma rule', kql: 'KQL query', kusto: 'KQL query', spl: 'SPL query', splunk: 'SPL query', sql: 'SQL query' };
+const label = kind ?? KINDS[lang] ?? 'Rule';
+const file = filename ?? `rule.${lang === 'yara' ? 'yar' : lang === 'yaml' ? 'yml' : 'txt'}`;
+---
+
+<div class="rule">
+  <div class="rule-bar">
+    <span class="rule-kind"><Icon name="shield" size={14} /> {label}</span>
+    <button type="button" class="btn btn-sm" data-download={file} data-content={text + '\n'}>
+      <Icon name="download" size={14} class="i-download" /><Icon name="check" size={14} class="i-check" /> {file}
+    </button>
+  </div>
+  <Code code={text} lang={lang} />
+</div>
+
+<style>
+  .rule {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .rule-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.55rem 0.6rem 0.55rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .rule-kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font: 600 0.72rem var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .rule-bar .btn {
+    background: var(--surface);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+  }
+  .rule :global(.expressive-code .frame) {
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+</style>

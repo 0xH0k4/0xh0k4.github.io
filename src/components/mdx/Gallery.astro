@@ -1,0 +1,73 @@
+---
+// <Gallery images={[{ src: a, alt: '...', caption: '...' }, ...]} cols={3} />
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+
+interface Item {
+  src: ImageMetadata;
+  alt: string;
+  caption?: string;
+}
+interface Props {
+  images: Item[];
+  cols?: 2 | 3 | 4;
+  caption?: string;
+}
+const { images, cols = 3, caption } = Astro.props;
+---
+
+<figure class="gallery" style={`--gcols:${cols}`}>
+  <ul>
+    {
+      images.map((im) => (
+        <li>
+          {im.src.format === 'svg' ? (
+            <img src={im.src.src} width={im.src.width} height={im.src.height} alt={im.alt} loading="lazy" />
+          ) : (
+            <Image src={im.src} alt={im.alt} widths={[480, 960].filter((w) => w <= im.src.width)} sizes={`(min-width: 800px) ${Math.round(760 / cols)}px, 50vw`} />
+          )}
+          {im.caption && <span class="g-cap">{im.caption}</span>}
+        </li>
+      ))
+    }
+  </ul>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+  .gallery {
+    margin-inline: 0;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--gcols), minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  li {
+    margin: 0 !important;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  li::marker {
+    content: none !important;
+  }
+  li :global(img) {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+  }
+  .g-cap {
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-align: center;
+  }
+  @media (max-width: 600px) {
+    ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

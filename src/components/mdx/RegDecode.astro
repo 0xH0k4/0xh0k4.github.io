@@ -1,0 +1,329 @@
+---
+// Decode a control register, flags register or MSR value bit by bit.
+//   <RegDecode reg="cr4" value="0x3706f0" />
+//   <RegDecode reg="rflags" value="0x246" only="set" />
+//   <RegDecode name="MY_CTRL" width={32} value="0x8001" fields={[{ bit: 0, name: 'EN', desc: 'Enable' }, { bit: [15, 12], name: 'MODE', desc: '...' }]} />
+// Known registers live in src/data/registers.ts: cr0, cr4, rflags, eflags, efer.
+import { REGISTERS, type RegField } from '../../data/registers';
+import { inlineMd } from '../../lib/inline-md';
+
+interface Props {
+  reg?: string;
+  value: string | number;
+  name?: string;
+  width?: 32 | 64;
+  fields?: RegField[];
+  only?: 'all' | 'set';
+  caption?: string;
+}
+const p = Astro.props;
+const def = p.reg ? REGISTERS[p.reg.toLowerCase()] : undefined;
+if (p.reg && !def) throw new Error(`RegDecode: unknown register "${p.reg}". Known: ${Object.keys(REGISTERS).join(', ')}. For others pass name, width and fields.`);
+const name = p.name ?? def?.name ?? 'Register';
+const fields = p.fields ?? def?.fields;
+if (!fields?.length) throw new Error('RegDecode: pass reg="cr0" (or cr4, rflags, eflags, efer), or your own fields.');
+const width = p.width ?? def?.width ?? 32;
+const raw = String(p.value).replace(/[`_\s]/g, '');
+let v: bigint;
+try {
+  v = BigInt(raw);
+} catch {
+  throw new Error(`RegDecode: "${p.value}" is not a number (use 0x... for hex)`);
+}
+if (v < 0n || v >> BigInt(width) !== 0n) throw new Error(`RegDecode: ${p.value} does not fit in ${width} bits`);
+
+const span = (f: RegField): [number, number] => (Array.isArray(f.bit) ? f.bit : [f.bit, f.bit]);
+const bitOf = (b: number) => Number((v >> BigInt(b)) & 1n);
+const valOf = (f: RegField) => {
+  const [hi, lo] = span(f);
+  return Number((v >> BigInt(lo)) & ((1n << BigInt(hi - lo + 1)) - 1n));
+};
+const owner = new Map<number, number>();
+fields.forEach((f, i) => {
+  const [hi, lo] = span(f);
+  for (let b = lo; b <= hi; b++) owner.set(b, i);
+});
+const unknown = Array.from({ length: width }, (_, b) => b).filter((b) => bitOf(b) && !owner.has(b));
+
+// A 64-bit register whose upper half is empty and undefined shows only bits 31..0.
+const upper = width === 64 && (v >> 32n !== 0n || fields.some((f) => span(f)[0] >= 32));
+const rows = width === 64 && upper ? [63, 31] : [31];
+const isSet = (f: RegField) => valOf(f) !== 0;
+const setNames = fields.filter((f) => isSet(f) && !f.fixed).map((f) => (span(f)[0] !== span(f)[1] ? `${f.name}=${valOf(f)}` : f.name));
+const shown = (p.only === 'set' ? fields.filter(isSet) : fields).slice().sort((a, b) => span(a)[1] - span(b)[1]);
+const hex = v.toString(16);
+const bitsLabel = (f: RegField) => {
+  const [hi, lo] = span(f);
+  return hi === lo ? String(lo) : `${hi}..${lo}`;
+};
+---
+
+<figure class="regdec">
+  <figcaption class="rd-head">
+    <span class="mono"><b>{name}</b> = 0x{hex}</span>
+    <span class="rd-meta mono">{def?.note ? `${def.note} / ` : ''}{width}-bit</span>
+  </figcaption>
+  <div class="rd-scroll">
+    {
+      rows.map((top) => (
+        <div class="rd-grid" role="img" aria-label={`${name} bits ${top} to ${top - 31}`}>
+          {Array.from({ length: 32 }, (_, c) => {
+            const b = top - c;
+            return <span class:list={['rd-n', 'mono', { major: b % 8 === 0 }]} style={`grid-column:${c + 1}`}>{b}</span>;
+          })}
+          {Array.from({ length: 32 }, (_, c) => {
+            const b = top - c;
+            const known = owner.has(b);
+            return (
+              <span class:list={['rd-bit', 'mono', { on: bitOf(b), known, stray: bitOf(b) && !known, nib: b % 4 === 0 && c < 31 }]} style={`grid-column:${c + 1}`}>
+                {bitOf(b)}
+              </span>
+            );
+          })}
+          {fields
+            .filter((f) => span(f)[1] <= top && span(f)[0] >= top - 31)
+            .map((f) => {
+              const [hi, lo] = span(f);
+              const a = Math.min(hi, top);
+              const z = Math.max(lo, top - 31);
+              return (
+                <span class:list={['rd-label', { on: isSet(f), wide: a > z }]} style={`grid-column:${top - a + 1} / ${top - z + 2}`} title={`${f.name}: ${f.desc}`}>
+                  {f.name}
+                </span>
+              );
+            })}
+        </div>
+      ))
+    }
+    {!upper && width === 64 && <p class="rd-upper mono">bits 63..32: all 0</p>}
+  </div>
+  <p class="rd-sum">
+    <span class="mono rd-k">set</span>
+    {setNames.length ? setNames.map((n) => <code>{n}</code>) : <span class="rd-none">none</span>}
+    {unknown.length > 0 && <span class="rd-warn mono">+ {unknown.length} unlisted bit{unknown.length > 1 ? 's' : ''}</span>}
+  </p>
+  <div class="rd-table">
+    <table>
+      <thead>
+        <tr>
+          <th>Bit</th>
+          <th>Flag</th>
+          <th>Value</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          shown.map((f) => (
+            <tr class:list={{ on: isSet(f) }}>
+              <td class="mono">{bitsLabel(f)}</td>
+              <td class="mono rd-name">{f.name}</td>
+              <td class="mono">{valOf(f)}</td>
+              <td set:html={inlineMd(f.desc)} />
+            </tr>
+          ))
+        }
+        {
+          unknown.map((b) => (
+            <tr class="on stray">
+              <td class="mono">{b}</td>
+              <td class="mono rd-name">?</td>
+              <td class="mono">1</td>
+              <td>Set, but not in this table: reserved, or a newer feature</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  {p.caption && <figcaption class="rd-caption" set:html={inlineMd(p.caption)} />}
+</figure>
+
+<style>
+  .regdec {
+    --rd-red: oklch(var(--cat-l) var(--cat-c) 25);
+    margin-inline: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .rd-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 1.1rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.84rem;
+    color: var(--text-body);
+  }
+  .rd-head b {
+    color: var(--text);
+  }
+  .rd-meta {
+    font-size: 0.72rem;
+    color: var(--faint);
+  }
+  .rd-scroll {
+    overflow-x: auto;
+    padding: 0.9rem 1.1rem 0.4rem;
+    display: grid;
+    gap: 0.9rem;
+  }
+  .rd-grid {
+    display: grid;
+    grid-template-columns: repeat(32, minmax(17px, 1fr));
+    grid-template-rows: auto auto auto;
+    row-gap: 3px;
+    min-width: calc(32 * 17px);
+  }
+  .rd-n {
+    grid-row: 1;
+    font-size: 0.56rem;
+    text-align: center;
+    color: var(--faint);
+  }
+  .rd-n.major {
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .rd-bit {
+    grid-row: 2;
+    display: grid;
+    place-items: center;
+    height: 30px;
+    margin-right: 1px;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    color: var(--faint);
+    background: var(--bg);
+    border: 1px solid transparent;
+  }
+  .rd-bit.nib {
+    margin-right: 4px;
+  }
+  .rd-bit.known {
+    border-color: var(--border);
+    color: var(--muted);
+  }
+  .rd-bit.on {
+    color: var(--accent-ink);
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
+    font-weight: 700;
+  }
+  .rd-bit.stray {
+    background: var(--rd-red);
+    border-color: var(--rd-red);
+  }
+  .rd-label {
+    grid-row: 3;
+    justify-self: center;
+    writing-mode: vertical-rl;
+    rotate: 180deg;
+    padding-top: 0.2rem;
+    font: 0.62rem var(--font-mono);
+    color: var(--faint);
+    white-space: nowrap;
+  }
+  .rd-label.wide {
+    writing-mode: horizontal-tb;
+    rotate: none;
+    justify-self: stretch;
+    text-align: center;
+    border-top: 1px solid var(--border-2);
+    margin: 0.2rem 5px 0 1px;
+  }
+  .rd-label.on {
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .rd-upper {
+    margin: 0 !important;
+    font-size: 0.7rem;
+    color: var(--faint);
+  }
+  .rd-sum {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0 !important;
+    padding: 0.5rem 1.1rem 0.8rem;
+    font-size: 0.84rem;
+  }
+  .rd-k {
+    margin-right: 0.3rem;
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .rd-sum code {
+    color: var(--accent);
+  }
+  .rd-none {
+    color: var(--muted);
+  }
+  .rd-warn {
+    font-size: 0.72rem;
+    color: var(--rd-red);
+  }
+  .rd-table {
+    border-top: 1px solid var(--border);
+    padding: 0.4rem 0.4rem 0.5rem;
+    overflow-x: auto;
+  }
+  .rd-table table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 0 !important;
+    margin: 0 !important;
+    font-size: 0.84rem;
+  }
+  .rd-table th {
+    text-align: left;
+    padding: 0.45rem 0.7rem;
+    font: 600 0.66rem var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+    background: none !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--border) !important;
+  }
+  .rd-table td {
+    padding: 0.35rem 0.7rem;
+    border: 0 !important;
+    border-bottom: 1px dashed var(--border) !important;
+    color: var(--faint);
+    vertical-align: top;
+  }
+  .rd-table td.mono {
+    white-space: nowrap;
+  }
+  .rd-table tr:last-child td {
+    border-bottom: 0 !important;
+  }
+  .rd-table tr.on td {
+    color: var(--text-body);
+  }
+  .rd-table tr.on .rd-name {
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .rd-table tr.stray .rd-name {
+    color: var(--rd-red);
+  }
+  @media (max-width: 560px) {
+    .rd-table td,
+    .rd-table th {
+      padding-inline: 0.45rem;
+    }
+  }
+  .rd-caption {
+    padding: 0 1.1rem 0.9rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+</style>

@@ -1,0 +1,241 @@
+---
+// <HexDump title="..." offset={0} bytes="4D 5A 90 00 ..." highlights={[{ at: 0, len: 2, label: 'e_magic', tone: 'accent' }]} />
+// `at` is an absolute offset (same base as `offset`). Tones: accent red amber green cyan blue violet pink.
+interface Highlight {
+  at: number;
+  len?: number;
+  label?: string;
+  tone?: 'accent' | 'red' | 'amber' | 'green' | 'cyan' | 'blue' | 'violet' | 'pink';
+}
+interface Props {
+  bytes: string;
+  offset?: number;
+  width?: 8 | 16 | 32;
+  title?: string;
+  highlights?: Highlight[];
+  ascii?: boolean;
+}
+const { bytes, offset = 0, width = 16, title, highlights = [], ascii = true } = Astro.props;
+
+const clean = bytes.replace(/0x/gi, '').replace(/[^0-9a-f?]/gi, '');
+if (clean.length % 2) throw new Error(`HexDump: odd number of hex digits in "${title ?? 'dump'}"`);
+const data = clean.match(/.{2}/g) ?? [];
+
+const HUES: Record<string, number> = { red: 25, amber: 75, green: 150, cyan: 205, blue: 250, violet: 290, pink: 345 };
+const tones = highlights.map((h, i) => ({ ...h, len: h.len ?? 1, idx: i, hue: h.tone && h.tone !== 'accent' ? HUES[h.tone] : null }));
+const toneAt = (abs: number) => tones.find((t) => abs >= t.at && abs < t.at + t.len);
+
+const startRow = Math.floor(offset / width) * width;
+const lead = offset - startRow;
+const total = lead + data.length;
+const rows = Array.from({ length: Math.ceil(total / width) }, (_, r) => {
+  const base = startRow + r * width;
+  const cells = Array.from({ length: width }, (_, c) => {
+    const abs = base + c;
+    const i = abs - offset;
+    const b = i >= 0 && i < data.length ? data[i] : null;
+    const t = b !== null ? toneAt(abs) : undefined;
+    const n = b && b !== '??' ? parseInt(b, 16) : -1;
+    const ch = n >= 0x20 && n < 0x7f ? String.fromCharCode(n) : b === null ? ' ' : '.';
+    return { b, ch, t, abs };
+  });
+  return { addr: base.toString(16).padStart(8, '0'), cells };
+});
+const style = (t?: (typeof tones)[number]) => (t ? (t.hue === null ? 'tone-accent' : 'tone') : '');
+const css = (t?: (typeof tones)[number]) => (t && t.hue !== null ? `--hue:${t.hue}` : undefined);
+const hex = (n: number) => '0x' + n.toString(16).toUpperCase();
+---
+
+<figure class="hexdump" style={`--cols:${width}`}>
+  {title && <figcaption class="hd-title"><span class="mono">{title}</span><span class="hd-size">{data.length} bytes</span></figcaption>}
+  <div class="hd-scroll">
+    <div class="hd-grid" role="table" aria-label={title ?? 'Hex dump'}>
+      <div class="hd-row hd-headrow" role="row" aria-hidden="true">
+        <span class="hd-addr">offset</span>
+        <span class="hd-bytes">{Array.from({ length: width }, (_, i) => <span class="hd-b">{i.toString(16).toUpperCase().padStart(2, '0')}</span>)}</span>
+        {ascii && <span class="hd-ascii">ascii</span>}
+      </div>
+      {
+        rows.map((row) => (
+          <div class="hd-row" role="row">
+            <span class="hd-addr">{row.addr}</span>
+            <span class="hd-bytes">
+              {row.cells.map((c) => (
+                <span class:list={['hd-b', style(c.t), { void: c.b === null, zero: c.b === '00' }]} style={css(c.t)} data-i={c.abs} title={c.t?.label ? `${c.t.label} @ ${hex(c.abs)}` : undefined}>
+                  {c.b ?? '  '}
+                </span>
+              ))}
+            </span>
+            {ascii && (
+              <span class="hd-ascii">
+                {row.cells.map((c) => (
+                  <span class:list={['hd-c', style(c.t)]} style={css(c.t)} data-i={c.abs}>
+                    {c.ch}
+                  </span>
+                ))}
+              </span>
+            )}
+          </div>
+        ))
+      }
+    </div>
+  </div>
+  {
+    tones.length > 0 && (
+      <ul class="hd-legend">
+        {tones.map((t) => (
+          <li class={style(t)} style={css(t)}>
+            <span class="sw" />
+            <span class="mono rng">{t.len > 1 ? `${hex(t.at)}..${hex(t.at + t.len - 1)}` : hex(t.at)}</span>
+            {t.label && <span>{t.label}</span>}
+          </li>
+        ))}
+      </ul>
+    )
+  }
+</figure>
+
+<style>
+  .hexdump {
+    margin-inline: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .hd-title {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 0.8rem;
+    color: var(--text);
+    text-align: left;
+    margin: 0;
+  }
+  .hd-title::before {
+    content: none !important;
+  }
+  .hd-size {
+    font: 0.72rem var(--font-mono);
+    color: var(--muted);
+  }
+  .hd-scroll {
+    overflow-x: auto;
+    padding: 0.75rem 0.4rem 0.9rem;
+  }
+  .hd-grid {
+    font: 0.8rem/1.85 var(--font-mono);
+    width: max-content;
+    margin-inline: auto;
+  }
+  .hd-row {
+    display: flex;
+    gap: 1.4rem;
+    padding: 0 0.75rem;
+  }
+  .hd-headrow {
+    color: var(--faint);
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    border-bottom: 1px dashed var(--border);
+    margin-bottom: 0.3rem;
+  }
+  .hd-addr {
+    color: var(--faint);
+    width: 8ch;
+  }
+  .hd-bytes {
+    display: flex;
+    column-gap: 0.15ch;
+  }
+  .hd-bytes .hd-b {
+    flex: none;
+    width: 2.6ch;
+  }
+  .hd-bytes .hd-b:nth-child(8n + 1):not(:first-child) {
+    margin-left: 0.8ch;
+  }
+  .hd-b {
+    text-align: center;
+    color: var(--text-body);
+    border-radius: 4px;
+  }
+  .hd-b.zero {
+    color: var(--faint);
+  }
+  .hd-ascii {
+    display: flex;
+    color: var(--muted);
+    white-space: pre;
+    border-left: 1px solid var(--border);
+    padding-left: 1.1rem;
+  }
+  .hd-c {
+    width: 1ch;
+    text-align: center;
+    border-radius: 2px;
+  }
+  .tone {
+    --tc: oklch(var(--cat-l) var(--cat-c) var(--hue));
+  }
+  .tone-accent {
+    --tc: var(--accent);
+  }
+  .hd-b.tone,
+  .hd-b.tone-accent,
+  .hd-c.tone,
+  .hd-c.tone-accent {
+    color: var(--tc);
+    background: color-mix(in oklab, var(--tc) 16%, transparent);
+    font-weight: 650;
+  }
+  .hd-row .hl {
+    outline: 1px solid var(--tc, var(--text));
+    background: color-mix(in oklab, var(--tc, var(--text)) 28%, transparent);
+  }
+  .hd-legend {
+    list-style: none;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.3rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text-body);
+  }
+  .hd-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 !important;
+  }
+  .hd-legend li::marker {
+    content: none !important;
+  }
+  .sw {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--tc);
+  }
+  .rng {
+    font-size: 0.74rem;
+    color: var(--muted);
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('.hexdump').forEach((box) => {
+    let last: Element[] = [];
+    box.addEventListener('mouseover', (e) => {
+      const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i;
+      last.forEach((el) => el.classList.remove('hl'));
+      last = i ? [...box.querySelectorAll(`[data-i="${i}"]`)] : [];
+      last.forEach((el) => el.classList.add('hl'));
+    });
+    box.addEventListener('mouseleave', () => last.forEach((el) => el.classList.remove('hl')));
+  });
+</script>

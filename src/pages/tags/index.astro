@@ -1,0 +1,75 @@
+---
+import SubNav from '../../components/SubNav.astro';
+import Base from '../../layouts/Base.astro';
+import { getPosts, getTags } from '../../lib/posts';
+
+const tags = getTags(await getPosts());
+const max = Math.max(1, ...tags.map((t) => t.count));
+---
+
+<Base title="Tags" description="Every tag used across the writeups.">
+  <SubNav />
+  <header class="wrap page-head">
+    <p class="eyebrow">/tags</p>
+    <h1>Tags</h1>
+    <p>{tags.length} tags. Bigger means more writeups.</p>
+  </header>
+  <section class="wrap">
+    {
+      tags.length ? (
+        <ul class="cloud">
+          {tags.map((t) => (
+            <li>
+              <a href={`/tags/${t.slug}/`} style={`--w:${0.85 + (t.count / max) * 0.6}`}>
+                <span class="hash">#</span>
+                {t.name}
+                <span class="c">{t.count}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div class="empty">
+          <strong>No tags yet.</strong>
+        </div>
+      )
+    }
+  </section>
+</Base>
+
+<style>
+  .cloud {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .cloud a {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.15rem;
+    padding: 0.5rem 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    font: calc(0.9rem * var(--w)) var(--font-mono);
+    color: var(--text);
+    transition:
+      border-color 0.2s var(--ease),
+      color 0.2s var(--ease);
+  }
+  .cloud a:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .hash {
+    color: var(--faint);
+  }
+  .c {
+    margin-left: 0.45rem;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+</style>

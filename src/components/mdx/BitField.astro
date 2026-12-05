@@ -1,0 +1,273 @@
+---
+// RFC-style bit-field diagram for protocol headers, flags registers and packed formats.
+//   <BitField title="IPv4 header" fields={[{ name: 'Version', bits: 4 }, { name: 'IHL', bits: 4 }, ...]} />
+// Fields fill rows of `width` bits (default 32), left to right, splitting across rows when needed.
+// bits: 0 means variable length (drawn as an open-ended row).
+import { toneStyle, TONE_CYCLE, type Tone } from '../../lib/tones';
+import { inlineMd } from '../../lib/inline-md';
+
+interface Field {
+  name: string;
+  bits: number;
+  value?: string;
+  note?: string;
+  tone?: Tone;
+}
+interface Props {
+  fields: Field[];
+  title?: string;
+  width?: 8 | 16 | 32 | 64;
+  caption?: string;
+  table?: boolean;
+  msb?: boolean;
+}
+const { fields, title, width = 32, caption, table = true, msb = false } = Astro.props;
+
+type Seg = { row: number; start: number; span: number; f: Field; i: number; cont: boolean; open: boolean };
+const segs: Seg[] = [];
+let row = 0;
+let pos = 0;
+let bit = 0;
+const starts: number[] = [];
+fields.forEach((f, i) => {
+  starts.push(bit);
+  if (f.bits === 0) {
+    segs.push({ row, start: pos, span: width - pos, f, i, cont: false, open: true });
+    row++;
+    pos = 0;
+    return;
+  }
+  let left = f.bits;
+  let first = true;
+  while (left > 0) {
+    const take = Math.min(left, width - pos);
+    segs.push({ row, start: pos, span: take, f, i, cont: !first, open: false });
+    left -= take;
+    pos += take;
+    bit += take;
+    first = false;
+    if (pos === width) {
+      row++;
+      pos = 0;
+    }
+  }
+});
+const rows = row + (pos > 0 ? 1 : 0);
+const tones = fields.map((f, i) => f.tone ?? TONE_CYCLE[i % TONE_CYCLE.length]);
+const label = (n: number) => (msb ? width - 1 - n : n);
+const totalBits = fields.reduce((a, f) => a + f.bits, 0);
+const variable = fields.some((f) => f.bits === 0);
+// Bit range for the legend. With msb, bits are numbered from the left edge down (registers).
+const range = (start: number, bits: number) => {
+  if (!bits) return `${msb ? width - 1 - start : start}..`;
+  const a = msb ? width - 1 - start : start;
+  const b = msb ? a - bits + 1 : a + bits - 1;
+  return bits === 1 ? String(a) : `${a}..${b}`;
+};
+---
+
+<figure class="bitfield">
+  {
+    title && (
+      <figcaption class="bf-head">
+        <span class="mono">{title}</span>
+        <span class="bf-meta mono">
+          {totalBits} bits{totalBits % 8 === 0 && ` / ${totalBits / 8} bytes`}
+          {variable && ' + variable'}
+        </span>
+      </figcaption>
+    )
+  }
+  <div class="bf-scroll">
+    <div class="bf-grid" style={`--w:${width};--rows:${rows}`} role="img" aria-label={`${title ?? 'Bit layout'}: ${fields.map((f) => `${f.name} ${f.bits ? f.bits + ' bits' : 'variable'}`).join(', ')}`}>
+      {Array.from({ length: width }, (_, n) => <span class:list={['bf-n', 'mono', { major: label(n) % 8 === 0 }]} style={`grid-column:${n + 1}`}>{label(n)}</span>)}
+      {
+        segs.map((s) => (
+          <span
+            class:list={['bf-seg', { narrow: s.span <= 2, cont: s.cont, open: s.open }]}
+            style={`${toneStyle(tones[s.i])};grid-row:${s.row + 2};grid-column:${s.start + 1} / span ${s.span}`}
+            title={`${s.f.name}: ${s.f.bits ? `${s.f.bits} bit${s.f.bits > 1 ? 's' : ''}` : 'variable length'}${s.f.value ? ` = ${s.f.value}` : ''}`}
+          >
+            <span class="bf-name">{s.f.name}</span>
+            {s.f.value && s.span > 3 && <span class="bf-val mono">{s.f.value}</span>}
+          </span>
+        ))
+      }
+    </div>
+  </div>
+  {
+    table && (
+      <div class="bf-legend">
+        <table>
+          <thead>
+            <tr>
+              <th>Bits</th>
+              <th>Field</th>
+              <th>Size</th>
+              <th>Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fields.map((f, i) => (
+              <tr style={toneStyle(tones[i])}>
+                <td class="mono">{range(starts[i], f.bits)}</td>
+                <td>
+                  <span class="dot" />
+                  {f.name}
+                </td>
+                <td class="mono">{f.bits ? `${f.bits} bit${f.bits > 1 ? 's' : ''}` : 'variable'}</td>
+                <td class="note">{f.value && <code>{f.value}</code>} {f.note && <span set:html={inlineMd(f.note)} />}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+  {caption && <figcaption class="bf-caption" set:html={inlineMd(caption)} />}
+</figure>
+
+<style>
+  .bitfield {
+    margin-inline: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .bf-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 1.1rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--text);
+  }
+  .bf-meta {
+    font-size: 0.72rem;
+    color: var(--faint);
+  }
+  .bf-scroll {
+    overflow-x: auto;
+    padding: 0.9rem 1.1rem 1rem;
+  }
+  .bf-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--w), minmax(0, 1fr));
+    grid-auto-rows: minmax(46px, auto);
+    grid-template-rows: auto;
+    gap: 3px 0;
+    min-width: calc(var(--w) * 17px);
+  }
+  .bf-n {
+    grid-row: 1;
+    align-self: end;
+    padding-bottom: 0.2rem;
+    font-size: 0.58rem;
+    text-align: center;
+    color: var(--faint);
+    min-height: 0;
+  }
+  .bf-n.major {
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .bf-seg {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    margin-right: 2px;
+    padding: 0.3rem 0.25rem;
+    border: 1px solid color-mix(in oklab, var(--tc) 55%, var(--border));
+    border-top: 2px solid var(--tc);
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--tc) 10%, var(--bg));
+    text-align: center;
+    overflow: hidden;
+  }
+  .bf-name {
+    font-size: 0.76rem;
+    line-height: 1.2;
+    color: var(--text);
+  }
+  .bf-val {
+    font-size: 0.68rem;
+    color: var(--tc);
+  }
+  .bf-seg.narrow .bf-name {
+    writing-mode: vertical-rl;
+    rotate: 180deg;
+    font-size: 0.64rem;
+    white-space: nowrap;
+  }
+  .bf-seg.cont {
+    border-left-style: dashed;
+  }
+  .bf-seg.open {
+    border-right: 0;
+    border-bottom-style: dashed;
+    border-radius: 6px 0 0 6px;
+    mask: linear-gradient(to right, #000 75%, transparent);
+  }
+  .bf-legend {
+    border-top: 1px solid var(--border);
+    padding: 0.4rem 0.4rem 0.5rem;
+    overflow-x: auto;
+  }
+  .bf-legend table {
+    width: 100%;
+    min-width: 520px;
+    border-collapse: collapse;
+    border: 0 !important;
+    font-size: 0.82rem;
+    margin: 0 !important;
+  }
+  .bf-legend th {
+    text-align: left;
+    padding: 0.45rem 0.7rem;
+    font: 600 0.66rem var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+    background: none !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--border) !important;
+  }
+  .bf-legend td {
+    padding: 0.35rem 0.7rem;
+    border: 0 !important;
+    border-bottom: 1px dashed var(--border) !important;
+    color: var(--text-body);
+    vertical-align: top;
+  }
+  .bf-legend tr:last-child td {
+    border-bottom: 0 !important;
+  }
+  .bf-legend td:nth-child(2) {
+    white-space: nowrap;
+  }
+  .bf-legend td.mono {
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .bf-legend .note {
+    color: var(--muted);
+  }
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 0.5rem;
+    border-radius: 2px;
+    background: var(--tc);
+  }
+  .bf-caption {
+    padding: 0 1.1rem 0.9rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+</style>
