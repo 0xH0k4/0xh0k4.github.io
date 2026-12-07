@@ -1,0 +1,354 @@
+---
+title: "Heaven's Gate and the WoW64 syscall path"
+description: 'CS = 0x23 or 0x33 decides if the CPU runs 32 or 64-bit code. How a retf flips it, and how SysWOW64 ntdll takes that same gate on every syscall.'
+date: 2026-12-07
+category: kernel
+tags: [x86-64, wow64, syscall, windows]
+level: intermediate
+cover: ./poster.png
+coverAlt: "Poster for Heaven's Gate and the WoW64 syscall path: a 64-bit CPU drawn as two rooms, CS = 0x23 with EAX to EDI and CS = 0x33 with RAX to R15, joined by a gate marked CB, with retf going through and retfq coming back."
+draft: false
+---
+
+import twoRooms from './two-rooms.svg';
+import retfStack from './retf-stack.svg';
+import syscallPath from './syscall-path.svg';
+import twoNtdlls from './two-ntdlls.svg';
+import callEdxChain from './call-edx-chain.svg';
+import ntcloseStub from './ntclose-stub.png';
+import jWow64Transition from './j-wow64transition.png';
+import wow64TransitionGlobal from './wow64transition-global.png';
+import ntcloseX32dbg from './ntclose-x32dbg.png';
+
+<TLDR>
+- A 32-bit process on 64-bit Windows runs on a 64-bit CPU the whole time. `CS = 0x23` makes it decode 32-bit code, `CS = 0x33` makes it decode 64-bit code.
+- CS only changes through a far transfer. A gate is a selector and an offset pushed on the stack, then a `retf`.
+- In the 32-bit ntdll.dll, syscall stubs never make a syscall. `NtClose` puts `0x3000F` in EAX and calls through `Wow64Transition` into wow64cpu.dll. Stopped on that stub, a debugger shows `CS = 0x23`.
+- Outside wow64cpu.dll, a far jump, call or return to selector `0x33` in a 32-bit process is the landmark to look for.
+</TLDR>
+
+Heaven's Gate is a 32-bit process on 64-bit Windows switching the CPU into 64-bit mode, running 64-bit code, and switching back. Windows does it on every system call a 32-bit program makes. Malware does it by hand.
+
+Before any Windows stuff, we need one hardware fact, because everything about the gate falls out of it.
+
+## Why a gate exists at all
+
+### Long mode has two sub-modes
+
+When an x86-64 CPU runs an OS in long mode, code executes in one of two sub-modes, and the code segment selector in CS decides which:
+
+| CS value | Sub-mode | What runs |
+|---|---|---|
+| `0x33` | 64-bit mode | Native 64-bit instructions, R8 to R15, 64-bit RIP |
+| `0x23` | Compatibility mode | 32-bit code, behaving as if it were on a 32-bit CPU |
+
+These two selectors aren't magic numbers Microsoft picked. They are indexes into the <Term>GDT</Term> that the Windows kernel sets up at boot, and every 64-bit Windows has both entries. Split into its fields, `0x23` reads:
+
+<BitField title="CS = 0x23" width={16} msb fields={[
+  { name: 'Index', bits: 13, value: '4', note: 'GDT entry 4: 32-bit user code' },
+  { name: 'TI', bits: 1, value: '0', note: '0 = GDT, 1 = LDT' },
+  { name: 'RPL', bits: 2, value: '3', note: 'ring 3, user mode' },
+]} />
+
+`0x33` is the same with index 6, the 64-bit user code descriptor. What the CPU actually looks at is one bit in the descriptor the selector points to, the L bit: set in entry 6, so `CS = 0x33` means 64-bit mode, and clear in entry 4, so `CS = 0x23` means compatibility mode.
+
+So a 32-bit process on 64-bit Windows runs on a 64-bit CPU that has been put into compatibility mode through `CS = 0x23`. There is no 32-bit CPU anywhere. The 64-bit machine is right there, we're just standing in the 32-bit room.
+
+<Figure src={twoRooms} alt="Diagram of one 64-bit CPU in long mode holding two rooms: a 32-bit room with CS = 0x23 and a 64-bit room with CS = 0x33, joined by a gate." caption="One CPU, one process. The room decides the registers: EAX to EDI and a 32-bit EIP on the left, RAX to R15 and a 64-bit RIP on the right." />
+
+Heaven's Gate is nothing more than that: change CS from `0x23` to `0x33`, and the same process is now executing 64-bit instructions. Change it back to return.
+
+### Why `mov cs, 0x33` doesn't work
+
+CS is special. A normal `mov` or `pop` can't load it: `mov cs, ax` raises `#UD`, and there is no `pop cs` in 32 or 64-bit code. The only ways to change CS are control-flow instructions that carry a far pointer: far `jmp`, far `call`, far `ret` (`retf`), interrupts and `iret`. A far pointer is `selector:offset`, for example `0x33:0x0040XXXX`.
+
+There is a direct far jump, `jmp 0x33:addr` (opcode `EA`), and wow64cpu.dll itself uses one. But it bakes the absolute address into the instruction bytes. Code that doesn't know where it will be loaded builds the far pointer on the stack at run time and hands it to `retf`, which pops the offset into EIP and then the selector into CS. That's the stub you'll see in most Heaven's Gate samples.
+
+### Decoding the gate stub
+
+Here is the most common gate entry stub. Nothing to memorize, just follow the mechanism:
+
+```asm title="gate stub"
+; 32-bit mode, CS = 0x23
+    push 0x33                ; the 64-bit selector
+    push offset sixtyfour    ; 32-bit offset of our 64-bit code
+    retf                     ; pops offset into EIP, 0x33 into CS
+
+sixtyfour:                   ; the CPU now decodes these bytes as x64
+    ; ... native 64-bit code runs here ...
+    ; to go back:
+    ; push 0x23
+    ; push <ret32>
+    ; retf                   ; encoded carefully, see below
+```
+
+The order on the stack is the whole point. The offset goes in last, so `retf` takes it first:
+
+<Figure src={retfStack} alt="Three stack snapshots: after push 0x33, after push offset sixtyfour, and after retf, with the offset going to EIP and 0x33 going to CS." caption="Pushed last, popped first: sixtyfour goes to EIP, then 0x33 goes to CS, and the next instruction is fetched in 64-bit mode." wide />
+
+That `retf` is the gate. Everything else, like <Term>WoW64</Term>, the malware tricks and the thunking, is built on exactly this.
+
+### Coming back to 32-bit
+
+The way back is where the "encoded carefully" comes from. In 64-bit mode each `push` writes 8 bytes, but a plain `retf` still pops 4 + 4, so the frame no longer fits. There are two ways out. Use the REX.W form, `retfq` (bytes `48 CB`), which pops 8 + 8. Or keep the plain `retf` and fit the 4-byte offset and the 4-byte selector into one 8-byte slot:
+
+<SideBySide left="retfq pops 8 + 8" right="retf pops 4 + 4" caption="Both land on back32 with CS = 0x23. In the plain retf version, mov writes the selector into the top half of the slot that push just wrote.">
+
+```asm
+; 64-bit mode, back with retfq
+    push 0x23            ; 8 bytes
+    push offset back32   ; 8 bytes
+    retfq                ; 48 CB
+back32:                  ; CS = 0x23
+```
+
+```asm
+; 64-bit mode, back with plain retf
+    push offset back32      ; 8-byte slot
+    mov dword [rsp+4], 0x23 ; top half
+    retf                    ; CB
+back32:                     ; CS = 0x23
+```
+
+</SideBySide>
+
+### Who uses the gate
+
+Three kinds of code go through this `retf`, or through a far jump that does the same job:
+
+- Windows. wow64cpu.dll switches to `0x33` on every system call a 32-bit program makes. That's the second half of this post.
+- Malware. It switches by itself, then calls the 64-bit ntdll or makes the system call directly. Hooks that security tools put in the 32-bit ntdll never run.
+- Analysts. A far transfer to `0x33` inside a 32-bit process stands out once you know its bytes. The last section lists them.
+
+## How Windows itself crosses the gate
+
+Let's watch the OS do it first. The official WoW64 path is Heaven's Gate with safety rails, and once you've seen the real thing in a disassembler, the malware trick is obvious.
+
+<Specs title="Lab setup" items={[['OS', 'Windows 11, build 21996.1'], ['Disassembler', 'IDA'], ['Debugger', 'x64dbg (x32dbg for the 32-bit program)'], ['Compiler', 'Visual Studio, Win32 console app, x86, Debug']]} />
+
+### What a 32-bit syscall goes through
+
+When a 32-bit program calls, say, `NtWriteFile`, this is the chain on x64:
+
+<Figure src={syscallPath} alt="Flow of a 32-bit NtWriteFile call: your 32-bit code, the 32-bit ntdll stub, Wow64Transition into wow64cpu.dll, then wow64.dll, the 64-bit ntdll and the kernel, with a dashed return arrow." caption="Everything on the left runs with CS = 0x23. The switch to 0x33 happens in wow64cpu.dll, reached through Wow64Transition." wide />
+
+What we want to see with our own eyes is the first two arrows: the 32-bit stub and the gate.
+
+### Two ntdll.dll in one process
+
+This trips everyone up at first: a WoW64 process has two copies of ntdll.dll loaded.
+
+- `C:\Windows\System32\ntdll.dll` is the 64-bit one.
+- `C:\Windows\SysWOW64\ntdll.dll` is the 32-bit one.
+
+Yes, it's backwards: System32 is 64-bit and SysWOW64 is 32-bit. Microsoft naming is a historical joke you just memorize.
+
+Both live in the same address space, next to the 64-bit DLLs that make up WoW64 on x64: wow64.dll, wow64win.dll and wow64cpu.dll. Microsoft's docs say these, plus the 64-bit ntdll, are the only 64-bit binaries that can be loaded into a 32-bit process.
+
+<Figure src={twoNtdlls} alt="Diagram of one WoW64 process: 32-bit modules app.exe, kernel32.dll and ntdll.dll from SysWOW64, and 64-bit modules wow64.dll, wow64win.dll, wow64cpu.dll and ntdll.dll from System32." caption="Two ntdll.dll in one process, one per mode." />
+
+### A syscall stub with no syscall in it
+
+Open `C:\Windows\SysWOW64\ntdll.dll` in IDA (it loads as a 32-bit PE) and jump to a syscall stub. `NtWriteFile` works, but `NtClose` is simpler, with a single argument. On native 32-bit Windows this stub would end in `sysenter` or `int 2Eh`. The SysWOW64 build shows this instead:
+
+<Annotated src={ntcloseStub} alt="IDA view of ZwClose in the 32-bit ntdll: mov eax, 3000Fh, mov edx, offset j_Wow64Transition, call edx, retn 4." caption="ZwClose, also exported as NtClose. No sysenter, no syscall anywhere in the stub." marks={[
+  { x: 30.0, y: 70.8, w: 31.6, h: 7.2, text: '`call edx`: a call into the gate, not into the kernel' },
+]} />
+
+Without IDA's decoration it's four instructions:
+
+```asm title="ZwClose in SysWOW64 ntdll" {4}
+ZwClose:
+    mov    eax, 3000Fh                    ; service number (encoded)
+    mov    edx, offset j_Wow64Transition  ; address of the gate thunk
+    call   edx
+    retn   4
+```
+
+That `call edx`, with EDX pointing at `j_Wow64Transition`, is the whole trick. Piece by piece:
+
+- `mov eax, 3000Fh` loads two values at once. The low word, `0x000F`, is the real `NtClose` service number. The high word, `0x0003`, is WoW64 bookkeeping that the switch code reads: wow64cpu.dll uses it as an index into its `TurboThunkDispatch` table. To check the low word, open the 64-bit `C:\Windows\System32\ntdll.dll` in a second IDA and find `NtClose`: `mov eax, 0Fh`, then a real `syscall`. Same `0x0F`.
+- `j_Wow64Transition` is a one-line thunk: `jmp dword ptr [Wow64Transition]`.
+- `Wow64Transition` is a global pointer exported by the 32-bit ntdll. WoW64 fills it in when the process starts, with the address of the mode-switch routine inside wow64cpu.dll.
+- `retn 4` removes NtClose's one 4-byte argument on the way out. The 32-bit ntdll uses <Term>stdcall</Term>, where the called function cleans up the stack, so the number after `retn` gives away the argument count.
+
+<BitField title="EAX = 0x0003000F" width={32} msb fields={[
+  { name: 'High word', bits: 16, value: '0x0003', note: 'index into the TurboThunkDispatch table in wow64cpu.dll' },
+  { name: 'Low word', bits: 16, value: '0x000F', note: 'NtClose service number, same as in the 64-bit ntdll' },
+]} />
+
+So the 32-bit stub doesn't do a syscall at all. It calls through the `Wow64Transition` global into the gate code:
+
+<Figure src={callEdxChain} alt="Chain diagram: call edx in ZwClose goes to j_Wow64Transition, which reads the Wow64Transition global pointer, which points to the mode-switch routine in wow64cpu.dll." caption="Two hops between the stub and the gate: the thunk, then the pointer." />
+
+On older Windows builds the pointer lived in the 32-bit <Term>TEB</Term> at `fs:[0xC0]`, the `WOW32Reserved` field: same idea, different storage. If you reverse an older sample and see `call dword ptr fs:[0C0h]`, that's exactly the same gate. This indirection, through `Wow64Transition` or `fs:[0xC0]`, is a signature worth recognizing on sight, in malware too.
+
+Back in IDA, `j_Wow64Transition` is that one `jmp`:
+
+<Figure src={jWow64Transition} alt="IDA view of the j_Wow64Transition thunk: a single jmp ds:Wow64Transition." caption="IDA writes the indirect jump as jmp ds:Wow64Transition." />
+
+Double-click `Wow64Transition` and you land on the global itself, in ntdll's `.mrdata` section. Statically it's `0`. It only gets a value at run time, which is why the next step has to be live.
+
+<Figure src={wow64TransitionGlobal} alt="IDA view of the Wow64Transition export in the 32-bit ntdll: Wow64Transition dd 0, exported entry 1772." caption="Wow64Transition dd 0. On disk the slot is there, the address it will hold is not." />
+
+<Callout type="note" title="It varies by build">
+The service-number encoding and the stub shape shift between Windows versions. Don't fight the exact opcodes. Find the `call` through `Wow64Transition`, or through `fs:[0xC0]` on older builds: that's the landmark.
+</Callout>
+
+### What the pointer leads to
+
+That `0` gets replaced when the process starts. [wbenny traced it](https://wbenny.github.io/2018/11/04/wow64-internals.html) on Windows 10 build 18247: the value comes from `BTCpuGetBopCode` in wow64cpu.dll, and it points at one of two routines that switch to `0x33`.
+
+- `KiFastSystemCall` is the direct far jump from earlier, `jmp 33h:$+9`. wow64cpu only picks it when the process isn't under the `ProhibitDynamicCode` mitigation policy and the page protection of that code can be changed.
+- `KiFastSystemCall2` is the other one. It pushes `0x33`, gets its own address with `call $+5` and `pop eax`, builds the far pointer on the stack and jumps through it with `jmp fword ptr [esp]`. That's the gate stub from the first half, with a far jump where the `retf` was.
+
+Both land in `CpupReturnFromSimulatedCode`, which wbenny describes as the first code that always runs in 64-bit mode after the switch. That's where the turbo thunk index from EAX gets read. The trip back to `0x23` is in `RunSimulatedCode`, with another far jump, `jmp fword ptr [reg]`.
+
+The choice is made once per process, in `BTCpuProcessInit`. The debugger shows which one a given process got.
+
+### Watching CS flip, live
+
+Static reading shows where the gate is. Now let's watch CS flip, in a debugger, on a program we control.
+
+First, the world's smallest 32-bit program (Visual Studio, Win32 console app):
+
+```c title="main.c"
+#include <windows.h>
+
+int main(void) {
+    HANDLE h = CreateFileA("test.txt", GENERIC_WRITE, 0, NULL,
+                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    DWORD written;
+    WriteFile(h, "hi", 2, &written, NULL); // ends up in NtWriteFile
+    CloseHandle(h);                        // and this in NtClose
+    return 0;
+}
+```
+
+Then into the debugger:
+
+<Steps>
+1. Build it for x86 (32-bit), Debug.
+2. Open the `.exe` in x64dbg. For a 32-bit program that means x32dbg, the 32-bit half of the x64dbg package.
+3. Put a breakpoint on `ntdll.NtClose`: <kbd>Ctrl</kbd> + <kbd>G</kbd>, type the name, <kbd>F2</kbd>.
+4. Run with <kbd>F9</kbd> until it stops there.
+</Steps>
+
+The first hit isn't necessarily our `CloseHandle`, ntdll closes handles of its own while it sets up the process. It doesn't matter here: every `NtClose` goes through the same stub.
+
+<Annotated src={ntcloseX32dbg} alt="x32dbg stopped at ntdll.NtClose: mov eax, 3000F, mov edx, ntdll.77C980B0, call edx, ret 4, a hover box showing jmp dword ptr ds:[<Wow64Transition>], the next stubs ZwQueryObject to ZwEnumerateValueKey, and the register pane with CS 0023." caption="x32dbg on `ntdll.NtClose`, one instruction before the stub runs. The empty middle of the window is cut out at the dashed line." wide marks={[
+  { x: 51.8, y: 5.7, text: 'EIP on `ntdll.NtClose`, at `77C74750`. `B8 0F000300` is `mov eax, 3000Fh` with the bytes in little-endian order.' },
+  { x: 63.7, y: 16.1, text: 'The `offset j_Wow64Transition` from IDA is a real address now, `77C980B0`. Hovering it shows the thunk: `jmp dword ptr ds:[<Wow64Transition>]`.' },
+  { x: 32.8, y: 43.0, text: 'The next stubs load `10h`, `11h`, `12h` and `13h`, no high word, then the same `call edx`.' },
+  { x: 71.4, y: 82.9, w: 11.6, h: 16.0, text: 'The selectors. `CS 0023`: compatibility mode, on this side of the gate.' },
+]} />
+
+The register pane answers the first half of the question: `CS = 0x0023`. We're in compatibility mode, the same `0x23` we split into fields at the top of the post. The other selectors in the pane are GDT entries too, and they decode the same way, index in the top 13 bits:
+
+| Selector | Entry | Describes | In the pane |
+|---|---|---|---|
+| 0x23 | 4 | 32-bit user code | CS |
+| 0x2B | 5 | User data | SS, DS, ES, GS |
+| 0x53 | 10 | 32-bit TEB | FS |
+| 0x33 | 6 | 64-bit user code | CS past the gate |
+
+FS is how 32-bit code finds its TEB: the base of that segment is the TEB's address. That's how `fs:[0xC0]` reached `WOW32Reserved` on older builds.
+
+Don't read anything into EAX. x32dbg shows `C0000034` and names it `STATUS_OBJECT_NAME_NOT_FOUND`, but that's left over from code that ran before: the stub hasn't executed yet, and its first instruction overwrites EAX.
+
+Now look below `NtClose`. Every stub has the same shape: `mov eax, <number>`, the same `mov edx, 77C980B0h`, `call edx`, then a `ret`. One gate for every system call. The five stubs in the capture, lined up:
+
+| Stub | EAX | High word | ret | Args |
+|---|---|---|---|---|
+| NtClose | 3000Fh | 3 | 4 | 1 |
+| ZwQueryObject | 10h | 0 | 14h | 5 |
+| NtQueryInformationFile | 11h | 0 | 14h | 5 |
+| ZwOpenKey | 12h | 0 | 0Ch | 3 |
+| ZwEnumerateValueKey | 13h | 0 | 18h | 6 |
+
+The Args column is the `ret` operand divided by 4, and it matches the prototypes in Microsoft's driver docs: 1 for [`ZwClose`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwclose), 3 for [`ZwOpenKey`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwopenkey), 6 for [`ZwEnumerateValueKey`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwenumeratevaluekey). The service numbers count up from NtClose's `0x0F`. And only NtClose has a high word.
+
+That's the turbo thunk index from earlier. In [wbenny's walk through wow64cpu.dll](https://wbenny.github.io/2018/11/04/wow64-internals.html), an index of 0 is the "slow path": it lands in `TurboDispatchJumpAddressEnd`, which calls `Wow64SystemServiceEx` in wow64.dll. NtClose's `3` picks one of the turbo thunks instead. Same gate for all of them, but on the 64-bit side NtClose can take a different road than its neighbours. wbenny also shows that the turbo thunks can be switched off at run time.
+
+### Following the pointer to the gate
+
+Same breakpoint, same stub. This time, follow the call one hop at a time:
+
+<Steps>
+1. In the dump pane, <kbd>Ctrl</kbd> + <kbd>G</kbd> and `ntdll.Wow64Transition`. The first four bytes are the pointer, stored little-endian. They aren't `0` anymore: read them backwards and you have an address inside wow64cpu.dll. The Memory Map tab (<kbd>Alt</kbd> + <kbd>M</kbd>) shows which module it belongs to.
+2. Back in the CPU view, step over the two `mov` instructions with <kbd>F8</kbd>, then press <kbd>F7</kbd> on `call edx`. EIP moves to the thunk, `77C980B0` in this run: `jmp dword ptr ds:[<Wow64Transition>]`.
+3. <kbd>F7</kbd> again follows that jump into wow64cpu.dll, to the address you just read in the dump. That's `KiFastSystemCall` or `KiFastSystemCall2`, whichever this process got, with the far jump to `0x33` right there. CS still reads `0x0023`.
+</Steps>
+
+That far jump is the gate itself, the Windows version of the `retf` from the first half.
+
+### What a 32-bit debugger sees past the gate
+
+The far jump is also where x32dbg stops being useful. [Microsoft's WoW64 debugging page](https://learn.microsoft.com/en-us/windows/win32/winprog64/debugging-wow64) says x86 debuggers can't disassemble or set breakpoints in the WoW64 thunk layer, because it's 64-bit native code. x32dbg only has the 32-bit registers, and its disassembler decodes every byte as 32-bit code. Here are a few 64-bit instructions, written for this post, decoded both ways:
+
+<SideBySide left="Decoded with CS = 0x33" right="Decoded with CS = 0x23" caption="The same 13 bytes. In 64-bit mode 48, 41 and 4C are REX prefixes, in 32-bit mode they are one-byte inc and dec instructions.">
+
+```asm
+; CS = 0x33, 64-bit decode
+48 89 E0      mov  rax, rsp
+41 FF D7      call r15
+48 8B 04 24   mov  rax, [rsp]
+4C 8B C1      mov  r8, rcx
+```
+
+```asm
+; CS = 0x23, 32-bit decode
+48            dec  eax
+89 E0         mov  eax, esp
+41            inc  ecx
+FF D7         call edi
+48            dec  eax
+8B 04 24      mov  eax, [esp]
+4C            dec  esp
+8B C1         mov  eax, ecx
+```
+
+</SideBySide>
+
+To watch the 64-bit side, use a native 64-bit debugger. The same Microsoft page covers the x64 WinDbg: it presents a WoW64 process as x86 when it breaks while the CPU is in 32-bit mode, and as native when it breaks in 64-bit mode. `!load wow64exts`, then `!wow64exts.sw`, switches between the two views by hand. On the native side, RIP and R8 to R15 are back, and CS reads `0x33`.
+
+x32dbg can still show the round trip from the outside. Press <kbd>F8</kbd> on `call edx` instead of <kbd>F7</kbd>: x32dbg puts a breakpoint on `ret 4` and lets the call run. The gate, everything on the 64-bit side, the system call itself and the far jump back to `0x23` all happen inside that one step, and it stops on `ret 4` with NtClose's NTSTATUS in EAX.
+
+## Spotting a hand-made gate
+
+In a 32-bit process, the code that should switch to `0x33` lives in wow64cpu.dll and is reached through `Wow64Transition`. A far transfer to `0x33` anywhere else, in the program, in a DLL it brought along or in memory it allocated, is the thing to look at.
+
+The simple versions are easy to find in the bytes. Every encoding below was checked with a disassembler:
+
+<CodeNotes notes={[
+  [1, 'The gate stub from this post'],
+  [2, 'Direct far jump, the `KiFastSystemCall` kind. `9A` on the next line is the far call'],
+  [4, 'Far jump through a pointer on the stack, the `KiFastSystemCall2` kind'],
+  [5, '64-bit far return, the usual way back to `0x23`'],
+  [6, 'The `WOW32Reserved` call from older builds'],
+]}>
+
+```text title="gate landmarks"
+6A 33 68 xx xx xx xx CB   push 0x33 / push offset / retf
+EA xx xx xx xx 33 00      jmp  0x33:xxxxxxxx
+9A xx xx xx xx 33 00      call 0x33:xxxxxxxx
+FF 2C 24                  jmp  fword ptr [esp]
+48 CB                     retfq  (in 64-bit code)
+64 FF 15 C0 00 00 00      call dword ptr fs:[0C0h]
+```
+
+</CodeNotes>
+
+These only catch code that doesn't try to hide. The selector can come out of a register, and the bytes can be decrypted at run time, so a byte search is only a first pass.
+
+At run time there are two better places to watch from. A hook in the 64-bit ntdll still sees code that calls into the 64-bit ntdll, and the kernel sees every system call, whichever way it came in. In a debugger the tell is `CS = 0x33` with the instruction pointer outside the 64-bit modules Windows loads for WoW64. Microsoft's docs list four: wow64.dll, wow64win.dll, wow64cpu.dll and the 64-bit ntdll. Check the module list on your build. 64-bit code running anywhere else came from somewhere other than Windows.
+
+## Further reading
+
+<LinkCard href="https://learn.microsoft.com/en-us/windows/win32/winprog64/wow64-implementation-details" title="WOW64 Implementation Details" description="Microsoft's list of the WoW64 DLLs and what can load into a 32-bit process." kind="reference" />
+
+<LinkCard href="https://wbenny.github.io/2018/11/04/wow64-internals.html" title="WoW64 internals" description="wbenny's walk through wow64.dll and wow64cpu.dll: Wow64Transition, KiFastSystemCall and the turbo thunks." />
+
+<LinkCard href="https://learn.microsoft.com/en-us/windows/win32/winprog64/debugging-wow64" title="Debugging WOW64" description="Which debuggers can see the 64-bit WoW64 layer, and the wow64exts commands for switching between the x86 and native views." kind="reference" />
+
+<LinkCard href="https://en.wikipedia.org/wiki/Global_Descriptor_Table" title="Global Descriptor Table" description="What a segment descriptor holds and how a selector indexes it." />
