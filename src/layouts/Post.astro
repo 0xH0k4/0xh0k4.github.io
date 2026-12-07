@@ -29,7 +29,10 @@ const minutes = readingTime(post.body);
 
 const og =
   d.cover && d.cover.format !== 'svg'
-    ? (await getImage({ src: d.cover, width: Math.min(1200, d.cover.width), format: 'jpg', quality: 84 })).src
+    ? (d.cover.format === 'png'
+        ? await getImage({ src: d.cover, width: Math.min(1200, d.cover.width), format: 'png' })
+        : await getImage({ src: d.cover, width: Math.min(1200, d.cover.width), format: 'jpg', quality: 84 })
+      ).src
     : `/og/${post.id}.png`;
 
 const toc = headings.filter((h) => h.depth >= 2 && h.depth <= 3 && h.slug !== 'footnote-label');
@@ -117,7 +120,7 @@ const jsonld = {
       {
         d.cover ? (
           <figure class="cover">
-            <Cover src={d.cover} alt={d.coverAlt ?? ''} widths={[800, 1200, 1800]} sizes="(min-width: 1240px) 1200px, 100vw" eager />
+            <Cover src={d.cover} alt={d.coverAlt ?? ''} widths={[800, 1200, 1800, 2400]} sizes="(min-width: 1240px) 1200px, 100vw" eager />
             {d.coverCredit && <figcaption>{d.coverCredit}</figcaption>}
           </figure>
         ) : (
