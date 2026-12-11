@@ -62,7 +62,7 @@ Heaven's Gate is nothing more than that: change CS from `0x23` to `0x33`, and th
 
 CS is special. A normal `mov` or `pop` can't load it: `mov cs, ax` raises `#UD`, and there is no `pop cs` in 32 or 64-bit code. The only ways to change CS are control-flow instructions that carry a far pointer: far `jmp`, far `call`, far `ret` (`retf`), interrupts and `iret`. A far pointer is `selector:offset`, for example `0x33:0x0040XXXX`.
 
-There is a direct far jump, `jmp 0x33:addr` (opcode `EA`), and wow64cpu.dll itself uses one. But it bakes the absolute address into the instruction bytes. Code that doesn't know where it will be loaded builds the far pointer on the stack at run time and hands it to `retf`, which pops the offset into EIP and then the selector into CS. That's the stub you'll see in most Heaven's Gate samples.
+There is a direct far jump, `jmp 0x33:addr` (opcode `EA`), and wow64cpu.dll itself uses one.[^wbenny] But it bakes the absolute address into the instruction bytes. Code that doesn't know where it will be loaded builds the far pointer on the stack at run time and hands it to `retf`, which pops the offset into EIP and then the selector into CS. That's the stub you'll see in most Heaven's Gate samples.
 
 ### Decoding the gate stub
 
@@ -143,7 +143,7 @@ This trips everyone up at first: a WoW64 process has two copies of ntdll.dll loa
 
 Yes, it's backwards: System32 is 64-bit and SysWOW64 is 32-bit. Microsoft naming is a historical joke you just memorize.
 
-Both live in the same address space, next to the 64-bit DLLs that make up WoW64 on x64: wow64.dll, wow64win.dll and wow64cpu.dll. Microsoft's docs say these, plus the 64-bit ntdll, are the only 64-bit binaries that can be loaded into a 32-bit process.
+Both live in the same address space, next to the 64-bit DLLs that make up WoW64 on x64: wow64.dll, wow64win.dll and wow64cpu.dll. Microsoft's docs say these, plus the 64-bit ntdll, are the only 64-bit binaries that can be loaded into a 32-bit process.[^ms-wow64]
 
 <Figure src={twoNtdlls} alt="Diagram of one WoW64 process: 32-bit modules app.exe, kernel32.dll and ntdll.dll from SysWOW64, and 64-bit modules wow64.dll, wow64win.dll, wow64cpu.dll and ntdll.dll from System32." caption="Two ntdll.dll in one process, one per mode." />
 
@@ -197,7 +197,7 @@ The service-number encoding and the stub shape shift between Windows versions. D
 
 ### What the pointer leads to
 
-That `0` gets replaced when the process starts. [wbenny traced it](https://wbenny.github.io/2018/11/04/wow64-internals.html) on Windows 10 build 18247: the value comes from `BTCpuGetBopCode` in wow64cpu.dll, and it points at one of two routines that switch to `0x33`.
+That `0` gets replaced when the process starts. wbenny traced it on Windows 10 build 18247: the value comes from `BTCpuGetBopCode` in wow64cpu.dll, and it points at one of two routines that switch to `0x33`.[^wbenny]
 
 - `KiFastSystemCall` is the direct far jump from earlier, `jmp 33h:$+9`. wow64cpu only picks it when the process isn't under the `ProhibitDynamicCode` mitigation policy and the page protection of that code can be changed.
 - `KiFastSystemCall2` is the other one. It pushes `0x33`, gets its own address with `call $+5` and `pop eax`, builds the far pointer on the stack and jumps through it with `jmp fword ptr [esp]`. That's the gate stub from the first half, with a far jump where the `retf` was.
@@ -268,7 +268,7 @@ Now look below `NtClose`. Every stub has the same shape: `mov eax, <number>`, th
 
 The Args column is the `ret` operand divided by 4, and it matches the prototypes in Microsoft's driver docs: 1 for [`ZwClose`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwclose), 3 for [`ZwOpenKey`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwopenkey), 6 for [`ZwEnumerateValueKey`](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwenumeratevaluekey). The service numbers count up from NtClose's `0x0F`. And only NtClose has a high word.
 
-That's the turbo thunk index from earlier. In [wbenny's walk through wow64cpu.dll](https://wbenny.github.io/2018/11/04/wow64-internals.html), an index of 0 is the "slow path": it lands in `TurboDispatchJumpAddressEnd`, which calls `Wow64SystemServiceEx` in wow64.dll. NtClose's `3` picks one of the turbo thunks instead. Same gate for all of them, but on the 64-bit side NtClose can take a different road than its neighbours. wbenny also shows that the turbo thunks can be switched off at run time.
+That's the turbo thunk index from earlier. In wbenny's walk through wow64cpu.dll, an index of 0 is the "slow path": it lands in `TurboDispatchJumpAddressEnd`, which calls `Wow64SystemServiceEx` in wow64.dll.[^wbenny] NtClose's `3` picks one of the turbo thunks instead. Same gate for all of them, but on the 64-bit side NtClose can take a different road than its neighbours. wbenny also shows that the turbo thunks can be switched off at run time.
 
 ### Following the pointer to the gate
 
@@ -284,7 +284,7 @@ That far jump is the gate itself, the Windows version of the `retf` from the fir
 
 ### What a 32-bit debugger sees past the gate
 
-The far jump is also where x32dbg stops being useful. [Microsoft's WoW64 debugging page](https://learn.microsoft.com/en-us/windows/win32/winprog64/debugging-wow64) says x86 debuggers can't disassemble or set breakpoints in the WoW64 thunk layer, because it's 64-bit native code. x32dbg only has the 32-bit registers, and its disassembler decodes every byte as 32-bit code. Here are a few 64-bit instructions, written for this post, decoded both ways:
+The far jump is also where x32dbg stops being useful. Microsoft's WoW64 debugging page says x86 debuggers can't disassemble or set breakpoints in the WoW64 thunk layer, because it's 64-bit native code.[^ms-debug-wow64] x32dbg only has the 32-bit registers, and its disassembler decodes every byte as 32-bit code. Here are a few 64-bit instructions, written for this post, decoded both ways:
 
 <SideBySide left="Decoded with CS = 0x33" right="Decoded with CS = 0x23" caption="The same 13 bytes. In 64-bit mode 48, 41 and 4C are REX prefixes, in 32-bit mode they are one-byte inc and dec instructions.">
 
@@ -310,7 +310,7 @@ FF D7         call edi
 
 </SideBySide>
 
-To watch the 64-bit side, use a native 64-bit debugger. The same Microsoft page covers the x64 WinDbg: it presents a WoW64 process as x86 when it breaks while the CPU is in 32-bit mode, and as native when it breaks in 64-bit mode. `!load wow64exts`, then `!wow64exts.sw`, switches between the two views by hand. On the native side, RIP and R8 to R15 are back, and CS reads `0x33`.
+To watch the 64-bit side, use a native 64-bit debugger. The same Microsoft page covers the x64 WinDbg: it presents a WoW64 process as x86 when it breaks while the CPU is in 32-bit mode, and as native when it breaks in 64-bit mode.[^ms-debug-wow64] `!load wow64exts`, then `!wow64exts.sw`, switches between the two views by hand. On the native side, RIP and R8 to R15 are back, and CS reads `0x33`.
 
 x32dbg can still show the round trip from the outside. Press <kbd>F8</kbd> on `call edx` instead of <kbd>F7</kbd>: x32dbg puts a breakpoint on `ret 4` and lets the call run. The gate, everything on the 64-bit side, the system call itself and the far jump back to `0x23` all happen inside that one step, and it stops on `ret 4` with NtClose's NTSTATUS in EAX.
 
@@ -341,7 +341,7 @@ FF 2C 24                  jmp  fword ptr [esp]
 
 These only catch code that doesn't try to hide. The selector can come out of a register, and the bytes can be decrypted at run time, so a byte search is only a first pass.
 
-At run time there are two better places to watch from. A hook in the 64-bit ntdll still sees code that calls into the 64-bit ntdll, and the kernel sees every system call, whichever way it came in. In a debugger the tell is `CS = 0x33` with the instruction pointer outside the 64-bit modules Windows loads for WoW64. Microsoft's docs list four: wow64.dll, wow64win.dll, wow64cpu.dll and the 64-bit ntdll. Check the module list on your build. 64-bit code running anywhere else came from somewhere other than Windows.
+At run time there are two better places to watch from. A hook in the 64-bit ntdll still sees code that calls into the 64-bit ntdll, and the kernel sees every system call, whichever way it came in. In a debugger the tell is `CS = 0x33` with the instruction pointer outside the 64-bit modules Windows loads for WoW64. Microsoft's docs list four: wow64.dll, wow64win.dll, wow64cpu.dll and the 64-bit ntdll.[^ms-wow64] Check the module list on your build. 64-bit code running anywhere else came from somewhere other than Windows.
 
 ## Further reading
 
@@ -352,3 +352,7 @@ At run time there are two better places to watch from. A hook in the 64-bit ntdl
 <LinkCard href="https://learn.microsoft.com/en-us/windows/win32/winprog64/debugging-wow64" title="Debugging WOW64" description="Which debuggers can see the 64-bit WoW64 layer, and the wow64exts commands for switching between the x86 and native views." kind="reference" />
 
 <LinkCard href="https://en.wikipedia.org/wiki/Global_Descriptor_Table" title="Global Descriptor Table" description="What a segment descriptor holds and how a selector indexes it." />
+
+[^wbenny]: wbenny, "[WoW64 internals](https://wbenny.github.io/2018/11/04/wow64-internals.html)", 4 November 2018. Traced on Windows 10 build 18247.
+[^ms-wow64]: Microsoft Learn, "[WOW64 Implementation Details](https://learn.microsoft.com/en-us/windows/win32/winprog64/wow64-implementation-details)".
+[^ms-debug-wow64]: Microsoft Learn, "[Debugging WOW64](https://learn.microsoft.com/en-us/windows/win32/winprog64/debugging-wow64)".
