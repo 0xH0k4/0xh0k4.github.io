@@ -42,7 +42,7 @@ When an x86-64 CPU runs an OS in long mode, code executes in one of two sub-mode
 | `0x33` | 64-bit mode | Native 64-bit instructions, R8 to R15, 64-bit RIP |
 | `0x23` | Compatibility mode | 32-bit code, behaving as if it were on a 32-bit CPU |
 
-These two selectors aren't magic numbers Microsoft picked. They are indexes into the <Term>GDT</Term> that the Windows kernel sets up at boot, and every 64-bit Windows has both entries. Split into its fields, `0x23` reads:
+These two selectors aren't magic numbers Microsoft picked. They are indexes into the <Term>GDT</Term> that the Windows kernel sets up at boot, and every 64-bit Windows has both entries. Split into its fields, `0x23` reads:[^sdm-selector]
 
 <BitField title="CS = 0x23" width={16} msb fields={[
   { name: 'Index', bits: 13, value: '4', note: 'GDT entry 4: 32-bit user code' },
@@ -50,7 +50,7 @@ These two selectors aren't magic numbers Microsoft picked. They are indexes into
   { name: 'RPL', bits: 2, value: '3', note: 'ring 3, user mode' },
 ]} />
 
-`0x33` is the same with index 6, the 64-bit user code descriptor. What the CPU actually looks at is one bit in the descriptor the selector points to, the L bit: set in entry 6, so `CS = 0x33` means 64-bit mode, and clear in entry 4, so `CS = 0x23` means compatibility mode.
+`0x33` is the same with index 6, the 64-bit user code descriptor. What the CPU actually looks at is one bit in the descriptor the selector points to, the L bit: set in entry 6, so `CS = 0x33` means 64-bit mode, and clear in entry 4, so `CS = 0x23` means compatibility mode.[^sdm-cs-l]
 
 So a 32-bit process on 64-bit Windows runs on a 64-bit CPU that has been put into compatibility mode through `CS = 0x23`. There is no 32-bit CPU anywhere. The 64-bit machine is right there, we're just standing in the 32-bit room.
 
@@ -60,9 +60,9 @@ Heaven's Gate is nothing more than that: change CS from `0x23` to `0x33`, and th
 
 ### Why `mov cs, 0x33` doesn't work
 
-CS is special. A normal `mov` or `pop` can't load it: `mov cs, ax` raises `#UD`, and there is no `pop cs` in 32 or 64-bit code. The only ways to change CS are control-flow instructions that carry a far pointer: far `jmp`, far `call`, far `ret` (`retf`), interrupts and `iret`. A far pointer is `selector:offset`, for example `0x33:0x0040XXXX`.
+CS is special. A normal `mov` or `pop` can't load it: `mov cs, ax` raises `#UD`, and there is no `pop cs` in 32 or 64-bit code.[^sdm-mov-pop] The only ways to change CS are control-flow instructions that carry a far pointer: far `jmp`, far `call`, far `ret` (`retf`), interrupts and `iret`. A far pointer is `selector:offset`, for example `0x33:0x0040XXXX`.
 
-There is a direct far jump, `jmp 0x33:addr` (opcode `EA`), and wow64cpu.dll itself uses one.[^wbenny] But it bakes the absolute address into the instruction bytes. Code that doesn't know where it will be loaded builds the far pointer on the stack at run time and hands it to `retf`, which pops the offset into EIP and then the selector into CS. That's the stub you'll see in most Heaven's Gate samples.
+There is a direct far jump, `jmp 0x33:addr` (opcode `EA`), and wow64cpu.dll itself uses one.[^wbenny] But it bakes the absolute address into the instruction bytes. Code that doesn't know where it will be loaded builds the far pointer on the stack at run time and hands it to `retf`, which pops the offset into EIP and then the selector into CS.[^sdm-ret] That's the stub you'll see in most Heaven's Gate samples.
 
 ### Decoding the gate stub
 
@@ -90,7 +90,7 @@ That `retf` is the gate. Everything else, like <Term>WoW64</Term>, the malware t
 
 ### Coming back to 32-bit
 
-The way back is where the "encoded carefully" comes from. In 64-bit mode each `push` writes 8 bytes, but a plain `retf` still pops 4 + 4, so the frame no longer fits. There are two ways out. Use the REX.W form, `retfq` (bytes `48 CB`), which pops 8 + 8. Or keep the plain `retf` and fit the 4-byte offset and the 4-byte selector into one 8-byte slot:
+The way back is where the "encoded carefully" comes from. In 64-bit mode each `push` writes 8 bytes, but a plain `retf` still pops 4 + 4, so the frame no longer fits.[^sdm-ret] There are two ways out. Use the REX.W form, `retfq` (bytes `48 CB`), which pops 8 + 8. Or keep the plain `retf` and fit the 4-byte offset and the 4-byte selector into one 8-byte slot:
 
 <SideBySide left="retfq pops 8 + 8" right="retf pops 4 + 4" caption="Both land on back32 with CS = 0x23. In the plain retf version, mov writes the selector into the top half of the slot that push just wrote.">
 
@@ -353,6 +353,10 @@ At run time there are two better places to watch from. A hook in the 64-bit ntdl
 
 <LinkCard href="https://en.wikipedia.org/wiki/Global_Descriptor_Table" title="Global Descriptor Table" description="What a segment descriptor holds and how a selector indexes it." />
 
+[^sdm-selector]: Intel, *Intel 64 and IA-32 Architectures Software Developer's Manual*, Vol. 3A, section 3.4.2 "Segment Selectors", order number 325462-093US, September 2026.
+[^sdm-cs-l]: Intel SDM, Vol. 3A, section 6.2.1 "Code-Segment Descriptor in 64-bit Mode", and the L flag in section 3.4.5 "Segment Descriptors".
+[^sdm-mov-pop]: Intel SDM, Vol. 2B, the MOV and POP instruction pages: CS can't be loaded with either, and the far JMP, CALL or RET instruction is what loads it.
 [^wbenny]: wbenny, "[WoW64 internals](https://wbenny.github.io/2018/11/04/wow64-internals.html)", 4 November 2018. Traced on Windows 10 build 18247.
+[^sdm-ret]: Intel SDM, Vol. 2B, RET instruction page: a far return pops EIP, then CS, and in 64-bit mode its default operand size stays 32 bits.
 [^ms-wow64]: Microsoft Learn, "[WOW64 Implementation Details](https://learn.microsoft.com/en-us/windows/win32/winprog64/wow64-implementation-details)".
 [^ms-debug-wow64]: Microsoft Learn, "[Debugging WOW64](https://learn.microsoft.com/en-us/windows/win32/winprog64/debugging-wow64)".
