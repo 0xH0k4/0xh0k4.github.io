@@ -287,6 +287,42 @@
   color: var(--accent) !important;
   padding: 0 0.1em;
 }
+/* Citations read [1] in the text and in the list, like a paper. */
+.prose sup a[data-footnote-ref]::before {
+  content: '[';
+}
+.prose sup a[data-footnote-ref]::after {
+  content: ']';
+}
+.prose .footnotes ol {
+  list-style: none;
+  padding-left: 0;
+  counter-reset: ref;
+}
+.prose .footnotes li {
+  counter-increment: ref;
+  position: relative;
+  padding-left: 2.6rem;
+  scroll-margin-top: calc(var(--header-h) + 24px);
+}
+.prose sup a[data-footnote-ref] {
+  scroll-margin-top: calc(var(--header-h) + 24px);
+}
+.prose .footnotes li::before {
+  content: '[' counter(ref) ']';
+  position: absolute;
+  left: 0;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  color: var(--accent);
+}
+.prose .footnotes li:target {
+  color: var(--text);
+}
+.prose .footnotes a[data-footnote-backref] {
+  text-decoration: none;
+  margin-left: 0.3em;
+}
 
 /* ---------- details (plain <details>) ---------- */
 .prose details:not(.spoiler):not(.ec-collapse) {

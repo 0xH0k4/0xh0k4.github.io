@@ -21,6 +21,9 @@ export default defineConfig({
   ],
   markdown: {
     processor: unified({
+      // Footnotes are the citation system: [^label] in the text, "References" at the end.
+      // The label is visible (the default class hides it for screen readers only).
+      remarkRehype: { footnoteLabel: 'References', footnoteLabelProperties: { className: [] } },
       remarkPlugins: [remarkMermaid, remarkAlerts],
       rehypePlugins: [
         // Ids first, so the TOC text does not pick up the anchor symbol.
