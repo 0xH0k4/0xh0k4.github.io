@@ -148,7 +148,7 @@
   border-radius: 6px;
   background: var(--code-inline-bg);
   border: 1px solid var(--border);
-  color: var(--text);
+  color: var(--code-inline);
   overflow-wrap: anywhere;
 }
 .prose a > code {

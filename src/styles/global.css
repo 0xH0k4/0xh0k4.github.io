@@ -40,6 +40,7 @@
   --glow: rgb(196 240 74 / 0.06);
   --shadow-lg: 0 30px 60px -30px rgb(0 0 0 / 0.9);
   --code-inline-bg: #16191e;
+  --code-inline: #f0a982;
   --header-bg: rgb(8 9 11 / 0.72);
 }
 
@@ -66,6 +67,7 @@
   --glow: rgb(150 200 20 / 0.12);
   --shadow-lg: 0 30px 60px -34px rgb(40 40 20 / 0.28);
   --code-inline-bg: #ebebe4;
+  --code-inline: #9a4429;
   --header-bg: rgb(246 246 241 / 0.78);
 }
 
